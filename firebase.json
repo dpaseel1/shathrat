@@ -1,0 +1,7 @@
+{
+  "hosting": {
+    "public": "dist",
+    "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js dist/",
+    "headers": [{ "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
+  }
+}

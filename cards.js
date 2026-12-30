@@ -11,7 +11,7 @@ const SIZES = {
   '1x1':  { name: 'مربع 1:1', w: 1080, h: 1080 },
   '16x9': { name: 'عريض 16:9', w: 1920, h: 1080 },
 };
-const FACE = 'Hail, Amiri, "Noto Naskh Arabic", serif';
+const FACE = 'Hail, Amiri, serif';
 const MUSHAF = '"Amiri Quran", Amiri, serif';
 const quill = new Image();
 const artReady = (async () => {
@@ -22,7 +22,6 @@ const artReady = (async () => {
   await Promise.all([
     document.fonts.load('40px Amiri', 'ﷺ—…ۖ"'),
     document.fonts.load('40px "Amiri Quran"', 'ۖٱلله'),
-    document.fonts.load('40px "Noto Naskh Arabic"', 'شذرات'),
   ]).catch(() => {});
 })();
 

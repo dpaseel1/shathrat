@@ -1,0 +1,12 @@
+rules_version = '2';
+// الصقي هذه القواعد في Firestore ← Rules، وبدّلي الإيميلين بإيميلاتكم هناك فقط.
+// لا ترفعين الإيميلات الحقيقية هنا، لأن هذا المستودع عام.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['FIRST@gmail.com', 'SECOND@gmail.com'];
+    }
+  }
+}

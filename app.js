@@ -1,0 +1,406 @@
+{
+const $ = s => document.querySelector(s), main = $('#main');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const ls = { get(k) { try { return localStorage.getItem('shadharat:' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('shadharat:' + k, v); } catch {} } };
+const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+const nice = d => { if (!d) return ''; const [y, m, a] = d.split('-').map(Number); return new Date(y, m - 1, a).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }); };
+const count = t => (t || '').split(/\s+/).filter(Boolean).length;
+
+const COLLS = ['issues', 'sheets', 'cards', 'notes', 'ideas', 'people'];
+const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل من القاعدة
+const pend = {};                                                // تعديلات ما انحفظت بعد
+const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأبيات']];
+const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
+const PLAT = [['kitabh', 'كتابة'], ['substack', 'سبستاك'], ['insta', 'انستغرام']];
+let db, user, downloads, room, uid = 'me', names = {}, peers = [], loaded = false, readOnly = false;
+let cur = ls.get('issue'), pick = 'cover', size = SIZES[ls.get('size')] ? ls.get('size') : '3x4', quote = '';
+const tab = () => TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'write';
+
+// ---------- البيانات ----------
+const get = (c, id) => { const a = S[c].get(id), b = pend[c + '/' + id]; return a || b ? { ...a, ...b, id } : null; };
+const all = c => { const ids = new Set(S[c].keys()); for (const k in pend) if (k.startsWith(c + '/')) ids.add(k.slice(c.length + 1)); return [...ids].map(i => get(c, i)).filter(d => d && !d.gone); };
+const issues = () => all('issues').sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
+const issue = () => get('issues', cur);
+const mine = () => `${cur}~${uid}`;
+const sheets = () => all('sheets').filter(s => s.issue === cur).sort((a, b) => (a.first || 0) - (b.first || 0));
+const penOf = id => get('people', id)?.pen || names[id] || (id === uid ? '' : 'صديقتك');
+
+const flying = {}, timers = {};
+function edit(c, id, patch, wait = 0) {
+  const k = c + '/' + id;
+  if (!get(c, id)) {
+    if (c === 'sheets') patch = { issue: cur, by: uid, first: Date.now(), ...patch };
+    if (c === 'cards') patch = { issue: cur, by: uid, type: id.split('~')[1], ...patch };
+  }
+  pend[k] = { ...pend[k], ...patch, at: Date.now() };
+  ls.set('pend', JSON.stringify(pend));
+  sync('يُحفظ…');
+  clearTimeout(timers[k]); timers[k] = setTimeout(() => flush(k), wait);
+}
+async function flush(k) {
+  if (flying[k] || !pend[k]) return;
+  const i = k.indexOf('/'), c = k.slice(0, i), id = k.slice(i + 1), data = pend[k];
+  if (!db) { S[c].set(id, { ...S[c].get(id), ...data }); delete pend[k]; return sync(''); }
+  flying[k] = true;
+  let again = 0;
+  try {
+    const ref = db.doc(k);
+    if (S[c].has(id)) await ref.update(data); else await ref.set(data);
+    S[c].set(id, { ...S[c].get(id), ...data });
+    if (pend[k] === data) delete pend[k]; else again = 300;
+    ls.set('pend', JSON.stringify(pend));
+    if (!Object.keys(pend).length) sync('محفوظ');
+  } catch (e) {
+    if (e?.code === 'invalid_argument' || e?.code === 'quota_exceeded' || e?.code === 'revoked' || e?.code === 'not_granted') {
+      sync('ما انحفظ', true);
+      banner(e.code === 'quota_exceeded' ? 'مساحة الحفظ امتلأت. انسخي نصك احتياطًا.' : 'هذا الحساب ما يقدر يحفظ هنا. انسخي نصك احتياطًا، وتأكدي أن إيميلك مضاف.');
+    } else { sync('ما انحفظ، نحاول مرة ثانية…', true); again = 4000; }
+  }
+  flying[k] = false;
+  if (again) { clearTimeout(timers[k]); timers[k] = setTimeout(() => flush(k), again); }
+}
+const flushAll = () => Object.keys(pend).forEach(k => { clearTimeout(timers[k]); flush(k); });
+addEventListener('pagehide', flushAll);
+document.addEventListener('visibilitychange', () => document.hidden && flushAll());
+
+function sync(t, bad) { $('#sync').textContent = t; $('#sync').classList.toggle('bad', !!bad); }
+function banner(t) { $('#note').textContent = t; $('#note').hidden = !t; }
+let tt;
+function toast(t, undo) {
+  const [s, b] = $('#toast').children; s.textContent = t; b.hidden = !undo;
+  b.onclick = () => { undo(); $('#toast').hidden = true; };
+  $('#toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('#toast').hidden = true, undo ? 8000 : 3200);
+}
+
+// ---------- الرسم ----------
+const f = (c, id, k, ph, o = {}) => {
+  const v = esc(get(c, id)?.[k] ?? ''), a = `id="${esc(`${c}.${id}.${k}`)}" data-c="${c}" data-i="${esc(id)}" data-k="${k}" placeholder="${esc(ph)}" aria-label="${esc(o.label || ph)}" class="${o.cls || ''}" ${readOnly ? 'readonly' : ''}`;
+  return o.rows ? `<textarea ${a} rows="${o.rows}">${v}</textarea>` : `<input ${a} type="${o.type || 'text'}" value="${v}" autocomplete="off">`;
+};
+
+let sig = '';
+function signature() {
+  const t = tab();
+  return JSON.stringify([loaded, readOnly, t, cur, pick, size, issues().map(i => [i.id, i.topic, i.date]),
+    t === 'write' && [sheets().map(s => [s.id, s.done, penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
+    t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf]), sheets().map(s => s.id)],
+    t === 'publish' && [issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
+    t === 'ideas' && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
+}
+function draw(force) {
+  const n = signature();
+  if (force || n !== sig) { sig = n; rebuild(); } else refresh();
+}
+function rebuild() {
+  const a = document.activeElement, keep = a?.id && main.contains(a) ? [a.id, a.selectionStart, a.selectionEnd, a.dataset.c ? null : a.value] : null;
+  const loose = [...main.querySelectorAll('[data-loose]')].map(e => [e.id, e.value]);
+  const list = issues();
+  if (loaded && !get('issues', cur)?.at || get('issues', cur)?.gone) cur = list[0]?.id || null;
+  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}</button>`).join('');
+  $('#list').innerHTML = list.map(i => `<button data-issue="${esc(i.id)}" aria-current="${i.id === cur}"><span class="h">${esc(i.topic || 'عدد بلا عنوان')}</span><small>${esc(nice(i.date))}</small></button>`).join('');
+  if (!loaded) return;
+  main.innerHTML = tab() === 'ideas' ? ideasView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
+  loose.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
+  if (keep) { const e = document.getElementById(keep[0]); if (e) { if (keep[3] != null) e.value = keep[3]; e.focus({ preventScroll: true }); try { e.setSelectionRange(keep[1], keep[2]); } catch {} } }
+  refresh();
+}
+function refresh() {
+  main.querySelectorAll('[data-k]').forEach(e => {
+    const v = get(e.dataset.c, e.dataset.i)?.[e.dataset.k] ?? '';
+    if (e.type === 'checkbox') e.checked = !!v;
+    else if (e.type === 'range') { if (e !== document.activeElement) e.value = v || 1; }
+    else if (e !== document.activeElement && e.value !== v) e.value = v;
+  });
+  main.querySelectorAll('textarea.page').forEach(grow);
+  main.querySelectorAll('div.page[data-sheet]').forEach(e => {
+    const t = get('sheets', e.dataset.sheet)?.text || '';
+    if (e.dataset.raw !== t) { e.dataset.raw = t; e.innerHTML = t ? rich(t) : 'ما كتبت شي بعد'; e.classList.toggle('empty', !t); }
+  });
+  main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة ${ar(Math.max(1, Math.round(n / 180)))} د` : ''; });
+  presence();
+  if (tab() === 'images' && cur) preview();
+}
+const grow = e => { e.style.height = 'auto'; e.style.height = Math.max(400, e.scrollHeight) + 'px'; };
+const rich = t => esc(t).replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+
+const emptyView = () => `<div class="empty0"><h1>صدرُ البيتِ يُكتبُ هنا</h1><p>كل عدد يبدأ بموضوع وبيت شعر، ثم ورقة لك وورقة لصديقتك جنب بعض، والفقرات الأربع معه في نفس المكان.</p><button data-act="new">ابدئي أول عدد</button></div>`;
+
+function writeView() {
+  const list = sheets(), me = get('sheets', mine()), others = list.filter(s => s.by !== uid);
+  const notes = all('notes').filter(n => n.issue === cur).sort((a, b) => a.first - b.first);
+  return `<section class="verse"><svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14Q52 36 100 0V38Q57 62 0 44Z"/></svg><img src="${window.QUILL}" alt=""><div>
+    ${f('issues', cur, 'topic', 'موضوع العدد', { cls: 'topic' })}
+    <div class="bayt">${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</div>
+    <div class="meta">${f('issues', cur, 'poet', 'اسم الشاعر')}${f('issues', cur, 'date', 'تاريخ العدد', { type: 'date' })}</div></div></section>
+  <div class="wrap"><div class="sheets">
+    <article class="sheet"><header>${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}<button class="quiet" data-act="done" aria-pressed="${!!me?.done}">${me?.done ? 'جاهز، ارجعي للتعديل' : 'خلّصت نصّي'}</button></header>
+      ${f('sheets', mine(), 'text', 'اكتبي هنا، سطرًا بعد سطر…', { rows: 10, cls: 'page', label: 'ورقتك' })}
+      <footer><button class="quiet" data-act="bold"><strong>غامق</strong></button><button class="quiet" data-act="img" data-id="${esc(mine())}">حوّليه لصور</button><span class="tag" data-words="${esc(mine())}"></span></footer></article>
+    ${others.map(s => `<article class="sheet"><header><h2>${esc(penOf(s.by))}</h2><span class="tag ${s.done ? 'on' : ''}" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></span></header>
+      <div class="page empty" data-sheet="${esc(s.id)}" tabindex="0"></div>
+      <footer><button class="quiet" data-act="quote">علّقي على المحدَّد</button><button class="quiet" data-act="img" data-id="${esc(s.id)}">حوّليه لصور</button><span class="tag" data-words="${esc(s.id)}"></span></footer></article>`).join('')
+      || `<article class="sheet"><header><h2>ورقة صديقتك</h2></header><div class="page empty">تظهر كتابتها هنا مباشرة أول ما تبدأ. إذا ما دخلت بعد، أرسلي لها رابط الموقع وتدخل بإيميلها.</div></article>`}
+  </div>
+  <section class="margin"><h2 class="sec">هامش العدد</h2>
+    ${quote ? `<div class="row"><q>${esc(quote)}</q><button class="quiet" data-act="unquote">إزالة الاقتباس</button></div>` : ''}
+    <form class="row" data-form="note"><input id="noteText" data-loose placeholder="ملاحظة أو اقتراح لصديقتك" aria-label="ملاحظة" autocomplete="off"><button>أضيفي</button></form>
+    <ul class="notes">${notes.map(n => `<li class="${n.done ? 'done' : ''}"><p>${n.quote ? `<q>${esc(n.quote)}</q>` : ''}<b>${esc(penOf(n.by) || 'أنتِ')}</b> ${esc(n.text)}</p><button class="quiet" data-act="noteDone" data-id="${esc(n.id)}">${n.done ? 'أعيديها' : 'تمّت'}</button><button class="quiet" data-act="noteDel" data-id="${esc(n.id)}">حذف</button></li>`).join('')}</ul></section>
+  <div class="row margin"><button class="quiet" data-act="delIssue">حذف هذا العدد</button></div></div>`;
+}
+
+// كل ما يتحول صورة في هذا العدد
+function items() {
+  const out = [{ id: 'cover', kind: 'cover', name: 'غلاف البيت' }];
+  for (const s of sheets()) if (s.text) out.push({ id: s.id, kind: 'essay', name: `نص ${penOf(s.by) || 'أنتِ'}` });
+  const cards = all('cards').filter(c => c.issue === cur);
+  for (const t of FOUR) {
+    const base = `${cur}~${t}`;
+    out.push({ id: base, kind: t, name: KINDS[t].name });
+    cards.filter(c => c.type === t && c.id !== base).sort((a, b) => a.id.localeCompare(b.id)).forEach((c, i) => out.push({ id: c.id, kind: t, name: `${KINDS[t].name} ${ar(i + 2)}`, extra: true }));
+  }
+  return out;
+}
+function dataOf(it) {
+  if (it.kind === 'cover') return issue() || {};
+  if (it.kind === 'essay') { const s = get('sheets', it.id); return { ...s, topic: issue()?.topic, pen: penOf(s?.by) }; }
+  return get('cards', it.id) || {};
+}
+const filled = it => { const d = dataOf(it); return it.kind === 'cover' ? !!(d.sadr || d.topic) : it.kind === 'essay' ? !!d.text : KINDS[it.kind].fields.some(([k]) => k !== 'pen' && k !== 'intro' && d[k]?.trim()); };
+const picked = () => { const l = items(); return l.find(i => i.id === pick) || l[0]; };
+
+function imagesView() {
+  const it = picked(), K = KINDS[it.kind], c = get('cards', it.id);
+  const src = it.kind === 'cover' ? ['issues', cur] : it.kind === 'essay' ? ['sheets', it.id] : ['cards', it.id];
+  const zoomable = it.kind === 'essay' && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
+  const body = it.kind === 'cover' ? `<label>الموضوع${f('issues', cur, 'topic', 'موضوع العدد')}</label><label>الصدر${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}</label><label>العجز${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</label><label>الشاعر${f('issues', cur, 'poet', 'اسم الشاعر')}</label>`
+    : it.kind === 'essay' ? `<p>النص يجي من ورقة الكتابة، وإذا طال يتوزّع على أكثر من صورة. <button data-go="write">عدّلي النص</button></p>`
+    : K.fields.map(([k, l, ph, r]) => `<label>${l}${f('cards', it.id, k, ph, { rows: r, label: l })}</label>`).join('')
+      + ('athar mazeed'.includes(it.kind) ? `<label class="check"><input type="checkbox" id="mushaf" data-c="cards" data-i="${esc(it.id)}" data-k="mushaf">الآية بخط المصحف (أدق مع علامات الوقف)</label>` : '')
+      + `<label class="check"><input type="checkbox" id="okay" data-c="cards" data-i="${esc(it.id)}" data-k="ok">راجعناها، جاهزة للنشر</label>
+      <div class="row"><button class="quiet" data-act="extra" data-id="${it.kind}">+ ${K.name} ثانية هذا الأسبوع</button>${it.extra ? `<button class="quiet" data-act="delCard" data-id="${esc(it.id)}">حذف</button>` : ''}</div>`;
+  return `<div class="wrap"><div class="kinds">${items().map(i => `<button data-pick="${esc(i.id)}" aria-pressed="${i.id === it.id}">${esc(i.name)}${get('cards', i.id)?.ok ? '<small>جاهزة</small>' : ''}</button>`).join('')}</div>
+  <div class="studio"><div class="form">${body}${zoomable}<p class="tag">للكلمة الغامقة حطّيها بين نجمتين: *كلمة*</p></div>
+  <div><div class="bar"><select id="size" aria-label="مقاس الصورة">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === size ? 'selected' : ''}>${s.name}</option>`).join('')}</select>
+    <button class="main" data-act="saveAll">احفظي كل الألوان</button><button data-act="copyCard">انسخي النص</button></div>
+    <div class="prev" id="prev"></div></div></div></div>`;
+}
+let pt, shots = [];
+function preview() {
+  clearTimeout(pt);
+  pt = setTimeout(async () => {
+    await artReady;
+    const box = $('#prev'); if (!box) return;
+    const it = picked(), K = KINDS[it.kind], d = dataOf(it);
+    shots = K.themes.map(t => ({ t, pages: compose(K.spec(d), t, size, +d.zoom || 1) }));
+    box.replaceChildren(...shots.map((s, i) => {
+      const g = document.createElement('figure');
+      s.pages.forEach((c, j) => {
+        c.setAttribute('role', 'img'); c.setAttribute('aria-label', `${it.name}، ${THEMES[s.t].name}`);
+        const cap = document.createElement('figcaption');
+        cap.innerHTML = `<span>${THEMES[s.t].name}${s.pages.length > 1 ? ' ' + ar(j + 1) : ''}</span><button data-act="saveOne" data-id="${i}.${j}">حفظ الصورة</button>`;
+        g.append(c, cap);
+      });
+      return g;
+    }));
+  }, 140);
+}
+const fname = s => s.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-|-$/g, '');
+const stamp = () => fname(`${issue()?.topic || 'عدد'}-${issue()?.date || today()}`);
+const shotName = (it, t, j, n) => `${fname(it.name)}-${THEMES[t].name}${n > 1 ? '-' + (j + 1) : ''}-${issue()?.date || today()}.png`;
+
+async function save(filename, blob, canvas) {
+  if (downloads) {
+    try { await downloads.save({ filename, data: blob }); return toast('انحفظت'); }
+    catch (e) {
+      if (e?.code === 'declined') return;
+      if (e?.code === 'rate_limited') return toast('فيه نافذة حفظ مفتوحة، أكمليها أول.');
+    }
+  }
+  if (!canvas) return toast('الحفظ الجماعي غير متاح هنا. احفظي الصور وحدة وحدة.');
+  $('#shot img').src = canvas.toDataURL('image/png'); $('#shot').showModal();
+}
+async function pack(list, name) {
+  await artReady;
+  const files = [];
+  for (const it of list) {
+    const K = KINDS[it.kind], d = dataOf(it);
+    for (const t of K.themes) {
+      const ps = compose(K.spec(d), t, size, +d.zoom || 1);
+      for (let j = 0; j < ps.length; j++) files.push({ name: shotName(it, t, j, ps.length), blob: await blobOf(ps[j]) });
+    }
+  }
+  await save(name + '.zip', await zip(files));
+}
+
+// ---------- النشر ----------
+const plain = t => (t || '').replace(/\*/g, '');
+const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kind === 'cover' ? [d.topic, `${d.sadr || ''}\n${d.ajz || ''}`, d.poet].filter(Boolean).join('\n\n') : it.kind === 'essay' ? plain(d.text) : [K.name, ...K.fields.map(([k]) => k === 'pen' && d.pen ? `بقلم: ${d.pen}` : d[k])].filter(Boolean).map(plain).join('\n\n'); };
+function article(only) {
+  const i = issue(); let l = sheets().filter(s => s.text && (!only || s.id === only));
+  if (i.swap) l = l.reverse();
+  const ps = t => t.trim().split(/\n+/).map(p => `<p dir="rtl">${rich(p)}</p>`).join('');
+  return {
+    html: `<div dir="rtl">${i.sadr || i.ajz ? `<blockquote dir="rtl"><p>${esc(i.sadr)}<br>${esc(i.ajz)}</p>${i.poet ? `<p>${esc(i.poet)}</p>` : ''}</blockquote>` : ''}${l.map(s => `${only ? '' : `<h2 dir="rtl">${esc(penOf(s.by) || '')}</h2>`}${ps(s.text)}`).join('<hr>')}</div>`,
+    text: [[i.sadr, i.ajz, i.poet].filter(Boolean).join('\n'), ...l.map(s => (only ? '' : (penOf(s.by) || '') + '\n\n') + plain(s.text))].filter(Boolean).join('\n\n'),
+  };
+}
+function publishView() {
+  const i = issue(), pub = i.pub || {}, l = sheets().filter(s => s.text);
+  const rows = [['issue', 'العدد'], ...FOUR.map(t => [t, KINDS[t].name])];
+  return `<div class="wrap"><h2 class="sec">وش نزل ووين</h2>
+  <table><thead><tr><th scope="col">الفقرة</th>${PLAT.map(p => `<th scope="col">${p[1]}</th>`).join('')}</tr></thead><tbody>
+  ${rows.map(([k, n]) => `<tr><th scope="row">${n}</th>${PLAT.map(([p, pn]) => { const on = pub[`${k}_${p}`]; return `<td><button data-act="pub" data-id="${k}_${p}" aria-pressed="${!!on}" aria-label="${n} على ${pn}">${on ? 'نزل ' + esc(nice(on)) : 'لسا'}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table>
+  <div class="pubs"><section><h3>كتابة وسبستاك</h3><p>انسخي العنوان ثم المقال، والصقيهما في المحرر. البيت والأسماء والكلمات الغامقة تنتقل معه.</p>
+    <div class="row"><button data-act="copyTitle">انسخي العنوان</button><button class="main" data-act="copyArticle" ${l.length ? '' : 'disabled'}>انسخي المقال كامل</button>
+    ${l.length > 1 ? l.map(s => `<button data-act="copyArticle" data-id="${esc(s.id)}">نص ${esc(penOf(s.by) || 'أنتِ')} فقط</button>`).join('') + `<button class="quiet" data-act="swap">بدّلي الترتيب: ${esc(penOf((i.swap ? l[l.length - 1] : l[0]).by) || 'أنتِ')} أولًا</button>` : ''}</div></section>
+  <section><h3>انستغرام</h3><p>كل صور العدد الجاهزة بكل الألوان في ملف واحد، بمقاس ${SIZES[size].name}.</p>
+    <div class="row"><button class="main" data-act="packAll">نزّلي كل الصور</button><button data-act="copyCaption">انسخي نص التعليق</button><button class="quiet" data-go="images">غيّري المقاس</button></div></section></div></div>`;
+}
+async function copy(text, html) {
+  try {
+    if (html && window.ClipboardItem) {
+      try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]); return toast('انتسخ'); } catch {}
+    }
+    await navigator.clipboard.writeText(text); toast('انتسخ');
+  } catch { toast('المتصفح منع النسخ. حدّدي النص وانسخيه يدويًا.'); }
+}
+
+// ---------- بنك الأبيات ----------
+function ideasView() {
+  const l = all('ideas').sort((a, b) => Object.values(b.love || {}).filter(Boolean).length - Object.values(a.love || {}).filter(Boolean).length || b.first - a.first);
+  return `<div class="wrap"><h2 class="sec">أبيات ومواضيع للأعداد الجاية</h2>
+  <form class="newidea" data-form="idea"><input id="iTopic" data-loose placeholder="الموضوع" aria-label="الموضوع"><input id="iSadr" data-loose placeholder="صدر البيت" aria-label="صدر البيت"><input id="iAjz" data-loose placeholder="عجز البيت" aria-label="عجز البيت"><input id="iPoet" data-loose placeholder="الشاعر" aria-label="الشاعر"><button class="main">أضيفي للبنك</button></form>
+  ${l.length ? '' : '<p>البنك فاضي. إذا مرّ عليك بيت يستاهل، حطّيه هنا وخلّي صديقتك تصوّت عليه.</p>'}
+  <div class="ideas">${l.map(i => { const v = Object.entries(i.love || {}).filter(e => e[1]).map(e => e[0]); return `<article class="idea">${i.topic ? `<h3>${esc(i.topic)}</h3>` : ''}${i.sadr ? `<p>${esc(i.sadr)}</p>` : ''}${i.ajz ? `<p>${esc(i.ajz)}</p>` : ''}<small>${esc([i.poet, `اقتراح ${penOf(i.by) || 'منك'}`].filter(Boolean).join('، '))}</small>
+    <div class="row"><button data-act="love" data-id="${esc(i.id)}" aria-pressed="${v.includes(uid)}">أعجبني${v.length ? ' ' + ar(v.length) : ''}</button><button data-act="use" data-id="${esc(i.id)}">ابدئي به عددًا</button><button data-act="ideaDel" data-id="${esc(i.id)}">حذف</button></div></article>`; }).join('')}</div></div>`;
+}
+
+// ---------- من موجودة الآن ----------
+let typing;
+function presence() {
+  const o = peers.filter(p => !p.isMe && p.kind === 'viewer');
+  const p = o[0]?.presence, where = TABS.find(t => t[0] === p?.tab)?.[1];
+  $('#people').textContent = o.length ? `${penOf(o[0].by)} هنا الآن${where ? '، في ' + where : ''}` : '';
+  main.querySelectorAll('[data-who]').forEach(e => {
+    const w = o.some(p => p.by === e.dataset.who && p.presence.typing === cur);
+    e.textContent = w ? 'تكتب الآن…' : e.dataset.done ? 'نصّها جاهز' : 'مسودة'; e.classList.toggle('on', w || !!e.dataset.done);
+  });
+}
+const tell = p => room?.presence(p).catch(() => {});
+
+// ---------- الأحداث ----------
+function newIssue(d = {}) {
+  const id = rid();
+  edit('issues', id, { topic: '', date: today(), ...d });
+  open(id); location.hash = 'write'; draw(true);
+  main.querySelector('.topic')?.focus();
+}
+function open(id) { cur = id; quote = ''; pick = 'cover'; ls.set('issue', id); }
+const drop = (c, id, msg) => { edit(c, id, { gone: true }); draw(true); toast(msg, () => { edit(c, id, { gone: false }); if (c === 'issues') open(id); draw(true); }); };
+
+const ACT = {
+  new: () => newIssue(),
+  done: () => edit('sheets', mine(), { done: !get('sheets', mine())?.done }),
+  bold() {
+    const e = document.getElementById(`sheets.${mine()}.text`), a = e.selectionStart, b = e.selectionEnd;
+    if (a === b) return toast('حدّدي الكلمة أول');
+    e.focus(); const t = e.value.slice(a, b).trim();
+    document.execCommand('insertText', false, `*${t}*`);
+  },
+  img(id) { pick = id; if (!get('sheets', id)?.text) return toast('الورقة فاضية'); location.hash = 'images'; },
+  quote() { const s = getSelection(), t = s.toString().trim(); if (!t || !s.anchorNode?.parentElement?.closest('div.page')) return toast('حدّدي جملة من نصّها أول'); quote = t.slice(0, 300); draw(true); $('#noteText').focus(); },
+  unquote() { quote = ''; draw(true); },
+  noteDone: id => edit('notes', id, { done: !get('notes', id).done }),
+  noteDel: id => drop('notes', id, 'انحذفت الملاحظة'),
+  delIssue: () => drop('issues', cur, 'انحذف العدد'),
+  delCard: id => drop('cards', id, 'انحذفت الشذرة'),
+  ideaDel: id => drop('ideas', id, 'انحذف البيت'),
+  extra(t) { const id = `${cur}~${t}~${rid()}`; edit('cards', id, {}); pick = id; },
+  love: id => edit('ideas', id, { love: { ...get('ideas', id).love, [uid]: !get('ideas', id).love?.[uid] } }),
+  use(id) { const i = get('ideas', id); newIssue({ topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
+  pub(k) { const p = issue().pub || {}; edit('issues', cur, { pub: { ...p, [k]: p[k] ? '' : today() } }); },
+  swap: () => edit('issues', cur, { swap: !issue().swap }),
+  copyTitle: () => copy(issue().topic || ''),
+  copyArticle(id) { const a = article(id); copy(a.text, a.html); },
+  copyCaption: () => copy([cardText(items()[0]), 'العدد كامل في نشرة شَذرات المِحبرة'].join('\n\n')),
+  copyCard: () => copy(cardText(picked())),
+  async saveOne(k) { const [i, j] = k.split('.').map(Number), s = shots[i], c = s.pages[j]; await save(shotName(picked(), s.t, j, s.pages.length), await blobOf(c), c); },
+  saveAll: () => filled(picked()) ? pack([picked()], `${fname(picked().name)}-${issue()?.date || today()}`) : toast('اكتبي النص أول'),
+  packAll() { const l = items().filter(filled); return l.length ? pack(l, stamp()) : toast('ما فيه نصوص جاهزة بعد'); },
+};
+$('#new').onclick = () => newIssue();
+$('#shot button').onclick = () => $('#shot').close();
+document.addEventListener('mousedown', e => { if (e.target.closest('[data-act=quote],[data-act=bold]')) e.preventDefault(); }); // لا تضيّع التحديد
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const { go, act, id, pick: p, issue: i } = b.dataset;
+  if (go) location.hash = go;
+  else if (i) { flushAll(); open(i); if (tab() === 'ideas') location.hash = 'write'; tell({ issue: i }); draw(true); }
+  else if (p) { pick = p; draw(true); }
+  else if (act) { b.disabled = act === 'packAll' || act === 'saveAll'; try { await ACT[act](id); } finally { b.disabled = false; } draw(); }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.dataset.form === 'note') {
+    const t = $('#noteText').value.trim(); if (!t) return;
+    $('#noteText').value = ''; edit('notes', rid(), { issue: cur, by: uid, text: t, quote, first: Date.now() }); quote = '';
+  } else {
+    const d = { topic: $('#iTopic').value.trim(), sadr: $('#iSadr').value.trim(), ajz: $('#iAjz').value.trim(), poet: $('#iPoet').value.trim() };
+    if (!d.topic && !d.sadr) return toast('اكتبي الموضوع أو البيت');
+    e.target.reset(); edit('ideas', rid(), { ...d, by: uid, first: Date.now(), love: { [uid]: true } });
+  }
+  draw(true);
+});
+document.addEventListener('input', e => {
+  const { c, i, k } = e.target.dataset; if (!k) return;
+  edit(c, i, { [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value }, 500);
+  if (c === 'sheets' && k === 'text') { tell({ typing: cur }); clearTimeout(typing); typing = setTimeout(() => tell({ typing: null }), 2500); }
+  draw();
+});
+document.addEventListener('change', e => { if (e.target.id === 'size') { size = e.target.value; ls.set('size', size); draw(true); } });
+addEventListener('hashchange', () => { tell({ tab: tab() }); draw(true); scrollTo(0, 0); });
+addEventListener('resize', () => main.querySelectorAll('textarea.page').forEach(grow));
+
+// ---------- التشغيل ----------
+async function boot(hot = {}) {
+  draw(true);
+  const slow = setTimeout(() => loaded || banner('الاتصال بطيء، لسا نحاول نفتح الدفتر…'), 10000);
+  const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : null;
+  use('downloads')?.then(d => downloads = d);
+  [db, user] = await Promise.all([use('db'), use('user')]);
+  uid = (await user?.id()) || 'me';
+  if (await user?.can('data.write') === false) { readOnly = true; }
+  let old = {}; try { old = hot.pend || JSON.parse(ls.get('pend') || '{}'); } catch {}
+  if (!db) {
+    clearTimeout(slow); loaded = true; draw(true);
+    return banner('الدفتر غير متاح الآن، فاللي تكتبينه ما ينحفظ. أعيدي فتح الصفحة.');
+  }
+  const ready = new Set();
+  for (const c of COLLS) db.collection(c).onSnapshot(s => {
+    S[c] = new Map(s.docs.map(d => [d.id, d.data()]));
+    if (!s.metadata.fromCache) ready.add(c);
+    if (!loaded && ready.size === COLLS.length) {
+      clearTimeout(slow); loaded = true;
+      banner(readOnly ? 'صلاحيتك هنا قراءة فقط.' : '');
+      // كتابة ما لحقت تنحفظ قبل إغلاق الصفحة
+      for (const k in old) { const [cc, id] = k.split('/'); if (S[cc] && old[k].at > (S[cc].get(id)?.at || 0)) edit(cc, id, old[k]); }
+    }
+    who(); draw();
+  }, () => { loaded = true; clearTimeout(slow); sync('انقطع الاتصال', true); banner('انقطع الاتصال بالدفتر. انسخي آخر ما كتبتِ ثم أعيدي فتح الصفحة.'); draw(true); });
+  room = await use('room');
+  if (room) { tell({ tab: tab(), issue: cur }); room.onPeers(({ peers: p }) => { peers = p; who(); presence(); }, () => { peers = []; presence(); }); }
+}
+const asked = new Set();
+async function who() {
+  const ids = [uid, ...COLLS.flatMap(c => all(c).map(d => d.by)), ...peers.map(p => p.by)].filter(i => i && i !== 'me' && !asked.has(i));
+  if (!ids.length || !user) return;
+  ids.forEach(i => asked.add(i));
+  const ps = await user.profiles([...new Set(ids)]);
+  for (const i in ps) names[i] = ps[i]?.name || '';
+  draw(true);
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ pend }));
+hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
+}

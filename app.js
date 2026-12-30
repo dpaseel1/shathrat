@@ -95,12 +95,15 @@ function draw(force) {
 function rebuild() {
   const a = document.activeElement, keep = a?.id && main.contains(a) ? [a.id, a.selectionStart, a.selectionEnd, a.dataset.c ? null : a.value] : null;
   const loose = [...main.querySelectorAll('[data-loose]')].map(e => [e.id, e.value]);
+  const ed = main.querySelector('.page[data-rich]'), sel = getSelection(), at = ed && ed.contains(sel.anchorNode) ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null, held = a === ed;
   const list = issues();
   if (loaded && !get('issues', cur)?.at || get('issues', cur)?.gone) cur = list[0]?.id || null;
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}</button>`).join('');
   $('#list').innerHTML = list.map(i => `<button data-issue="${esc(i.id)}" aria-current="${i.id === cur}"><span class="h">${esc(i.topic || 'عدد بلا عنوان')}</span><small>${esc(nice(i.date))}</small></button>`).join('');
   if (!loaded) return;
   main.innerHTML = tab() === 'ideas' ? ideasView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
+  const nu = main.querySelector('.page[data-rich]');
+  if (ed && nu && ed.dataset.rich === nu.dataset.rich) { nu.replaceWith(ed); if (held) { ed.focus({ preventScroll: true }); if (at) getSelection().setBaseAndExtent(...at); } } // المحرر نفسه يبقى عشان المؤشر ما ينقز
   loose.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
   if (keep) { const e = document.getElementById(keep[0]); if (e) { if (keep[3] != null) e.value = keep[3]; e.focus({ preventScroll: true }); try { e.setSelectionRange(keep[1], keep[2]); } catch {} } }
   refresh();
@@ -112,17 +115,21 @@ function refresh() {
     else if (e.type === 'range') { if (e !== document.activeElement) e.value = v || 1; }
     else if (e !== document.activeElement && e.value !== v) e.value = v;
   });
-  main.querySelectorAll('textarea.page').forEach(grow);
+  main.querySelectorAll('.page[data-rich]').forEach(e => {
+    const h = htmlOf(get('sheets', e.dataset.rich));
+    if (e !== document.activeElement && e.dataset.raw !== h) { e.dataset.raw = h; e.innerHTML = richClean(h); }
+    blank(e);
+  });
   main.querySelectorAll('div.page[data-sheet]').forEach(e => {
-    const t = get('sheets', e.dataset.sheet)?.text || '';
-    if (e.dataset.raw !== t) { e.dataset.raw = t; e.innerHTML = t ? rich(t) : 'ما كتبت شي بعد'; e.classList.toggle('empty', !t); }
+    const s = get('sheets', e.dataset.sheet), t = s?.text ? htmlOf(s) : '';
+    if (e.dataset.raw !== t) { e.dataset.raw = t; e.innerHTML = t ? richClean(t) : 'ما كتبت شي بعد'; e.classList.toggle('empty', !t); }
   });
   main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة ${ar(Math.max(1, Math.round(n / 180)))} د` : ''; });
   presence();
   if (tab() === 'images' && cur) preview();
 }
-const grow = e => { e.style.height = 'auto'; e.style.height = Math.max(400, e.scrollHeight) + 'px'; };
-const rich = t => esc(t).replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+const htmlOf = s => s?.html ?? (s?.text ? richFrom(s.text) : '');
+const blank = e => e.classList.toggle('blank', !e.textContent && !e.querySelector('li,blockquote,h2,h3') && e.children.length < 2);
 
 const emptyView = () => `<div class="empty0"><h1>صدرُ البيتِ يُكتبُ هنا</h1><p>كل عدد يبدأ بموضوع وبيت شعر، ثم ورقة لك وورقة لصديقتك جنب بعض، والفقرات الأربع معه في نفس المكان.</p><button data-act="new">ابدئي أول عدد</button></div>`;
 
@@ -135,11 +142,12 @@ function writeView() {
     <div class="meta">${f('issues', cur, 'poet', 'اسم الشاعر')}${f('issues', cur, 'date', 'تاريخ العدد', { type: 'date' })}</div></div></section>
   <div class="wrap"><div class="sheets">
     <article class="sheet"><header>${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}<button class="quiet" data-act="done" aria-pressed="${!!me?.done}">${me?.done ? 'جاهز، ارجعي للتعديل' : 'خلّصت نصّي'}</button></header>
-      ${f('sheets', mine(), 'text', 'اكتبي هنا، سطرًا بعد سطر…', { rows: 10, cls: 'page', label: 'ورقتك' })}
-      <footer><button class="quiet" data-act="bold"><strong>غامق</strong></button><button class="quiet" data-act="img" data-id="${esc(mine())}">حوّليه لصور</button><span class="tag" data-words="${esc(mine())}"></span></footer></article>
+      ${readOnly ? '' : richBar()}
+      <div class="page" data-rich="${esc(mine())}" contenteditable="${!readOnly}" role="textbox" aria-multiline="true" aria-label="ورقتك" data-ph="اكتبي هنا، سطرًا بعد سطر…" spellcheck="true"></div>
+      <footer><button class="quiet" data-act="copySheet" data-id="${esc(mine())}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(mine())}">حوّليه لصور</button><span class="tag" data-words="${esc(mine())}"></span></footer></article>
     ${others.map(s => `<article class="sheet"><header><h2>${esc(penOf(s.by))}</h2><span class="tag ${s.done ? 'on' : ''}" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></span></header>
       <div class="page empty" data-sheet="${esc(s.id)}" tabindex="0"></div>
-      <footer><button class="quiet" data-act="quote">علّقي على المحدَّد</button><button class="quiet" data-act="img" data-id="${esc(s.id)}">حوّليه لصور</button><span class="tag" data-words="${esc(s.id)}"></span></footer></article>`).join('')
+      <footer><button class="quiet" data-act="quote">علّقي على المحدَّد</button><button class="quiet" data-act="copySheet" data-id="${esc(s.id)}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(s.id)}">حوّليه لصور</button><span class="tag" data-words="${esc(s.id)}"></span></footer></article>`).join('')
       || `<article class="sheet"><header><h2>ورقة صديقتك</h2></header><div class="page empty">تظهر كتابتها هنا مباشرة أول ما تبدأ. إذا ما دخلت بعد، أرسلي لها رابط الموقع وتدخل بإيميلها.</div></article>`}
   </div>
   <section class="margin"><h2 class="sec">هامش العدد</h2>
@@ -163,7 +171,7 @@ function items() {
 }
 function dataOf(it) {
   if (it.kind === 'cover') return issue() || {};
-  if (it.kind === 'essay') { const s = get('sheets', it.id); return { ...s, topic: issue()?.topic, pen: penOf(s?.by) }; }
+  if (it.kind === 'essay') { const s = get('sheets', it.id); return { ...s, paras: s?.html ? richParas(s.html) : null, topic: issue()?.topic, pen: penOf(s?.by) }; }
   return get('cards', it.id) || {};
 }
 const filled = it => { const d = dataOf(it); return it.kind === 'cover' ? !!(d.sadr || d.topic) : it.kind === 'essay' ? !!d.text : KINDS[it.kind].fields.some(([k]) => k !== 'pen' && k !== 'intro' && d[k]?.trim()); };
@@ -180,7 +188,7 @@ function imagesView() {
       + `<label class="check"><input type="checkbox" id="okay" data-c="cards" data-i="${esc(it.id)}" data-k="ok">راجعناها، جاهزة للنشر</label>
       <div class="row"><button class="quiet" data-act="extra" data-id="${it.kind}">+ ${K.name} ثانية هذا الأسبوع</button>${it.extra ? `<button class="quiet" data-act="delCard" data-id="${esc(it.id)}">حذف</button>` : ''}</div>`;
   return `<div class="wrap"><div class="kinds">${items().map(i => `<button data-pick="${esc(i.id)}" aria-pressed="${i.id === it.id}">${esc(i.name)}${get('cards', i.id)?.ok ? '<small>جاهزة</small>' : ''}</button>`).join('')}</div>
-  <div class="studio"><div class="form">${body}${zoomable}<p class="tag">للكلمة الغامقة حطّيها بين نجمتين: *كلمة*</p></div>
+  <div class="studio"><div class="form">${body}${zoomable}${it.kind === 'cover' || it.kind === 'essay' ? '' : '<p class="tag">للكلمة الغامقة حطّيها بين نجمتين: *كلمة*</p>'}</div>
   <div><div class="bar"><select id="size" aria-label="مقاس الصورة">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === size ? 'selected' : ''}>${s.name}</option>`).join('')}</select>
     <button class="main" data-act="saveAll">احفظي كل الألوان</button><button data-act="copyCard">انسخي النص</button></div>
     <div class="prev" id="prev"></div></div></div></div>`;
@@ -239,9 +247,8 @@ const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kin
 function article(only) {
   const i = issue(); let l = sheets().filter(s => s.text && (!only || s.id === only));
   if (i.swap) l = l.reverse();
-  const ps = t => t.trim().split(/\n+/).map(p => `<p dir="rtl">${rich(p)}</p>`).join('');
   return {
-    html: `<div dir="rtl">${i.sadr || i.ajz ? `<blockquote dir="rtl"><p>${esc(i.sadr)}<br>${esc(i.ajz)}</p>${i.poet ? `<p>${esc(i.poet)}</p>` : ''}</blockquote>` : ''}${l.map(s => `${only ? '' : `<h2 dir="rtl">${esc(penOf(s.by) || '')}</h2>`}${ps(s.text)}`).join('<hr>')}</div>`,
+    html: `<div dir="rtl">${i.sadr || i.ajz ? `<blockquote dir="rtl"><p>${esc(i.sadr)}<br>${esc(i.ajz)}</p>${i.poet ? `<p>${esc(i.poet)}</p>` : ''}</blockquote>` : ''}${l.map(s => `${only ? '' : `<h2 dir="rtl">${esc(penOf(s.by) || '')}</h2>`}${richClean(htmlOf(s), { out: true })}`).join('<hr>')}</div>`,
     text: [[i.sadr, i.ajz, i.poet].filter(Boolean).join('\n'), ...l.map(s => (only ? '' : (penOf(s.by) || '') + '\n\n') + plain(s.text))].filter(Boolean).join('\n\n'),
   };
 }
@@ -251,7 +258,7 @@ function publishView() {
   return `<div class="wrap"><h2 class="sec">وش نزل ووين</h2>
   <table><thead><tr><th scope="col">الفقرة</th>${PLAT.map(p => `<th scope="col">${p[1]}</th>`).join('')}</tr></thead><tbody>
   ${rows.map(([k, n]) => `<tr><th scope="row">${n}</th>${PLAT.map(([p, pn]) => { const on = pub[`${k}_${p}`]; return `<td><button data-act="pub" data-id="${k}_${p}" aria-pressed="${!!on}" aria-label="${n} على ${pn}">${on ? 'نزل ' + esc(nice(on)) : 'لسا'}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table>
-  <div class="pubs"><section><h3>كتابة وسبستاك</h3><p>انسخي العنوان ثم المقال، والصقيهما في المحرر. البيت والأسماء والكلمات الغامقة تنتقل معه.</p>
+  <div class="pubs"><section><h3>كتابة وسبستاك</h3><p>انسخي العنوان ثم المقال، والصقيهما في المحرر. البيت والأسماء والتنسيق تنتقل معه، وبعض المنصات تشيل الألوان.</p>
     <div class="row"><button data-act="copyTitle">انسخي العنوان</button><button class="main" data-act="copyArticle" ${l.length ? '' : 'disabled'}>انسخي المقال كامل</button>
     ${l.length > 1 ? l.map(s => `<button data-act="copyArticle" data-id="${esc(s.id)}">نص ${esc(penOf(s.by) || 'أنتِ')} فقط</button>`).join('') + `<button class="quiet" data-act="swap">بدّلي الترتيب: ${esc(penOf((i.swap ? l[l.length - 1] : l[0]).by) || 'أنتِ')} أولًا</button>` : ''}</div></section>
   <section><h3>انستغرام</h3><p>كل صور العدد الجاهزة بكل الألوان في ملف واحد، بمقاس ${SIZES[size].name}.</p>
@@ -302,14 +309,9 @@ const drop = (c, id, msg) => { edit(c, id, { gone: true }); draw(true); toast(ms
 const ACT = {
   new: () => newIssue(),
   done: () => edit('sheets', mine(), { done: !get('sheets', mine())?.done }),
-  bold() {
-    const e = document.getElementById(`sheets.${mine()}.text`), a = e.selectionStart, b = e.selectionEnd;
-    if (a === b) return toast('حدّدي الكلمة أول');
-    e.focus(); const t = e.value.slice(a, b).trim();
-    document.execCommand('insertText', false, `*${t}*`);
-  },
+  copySheet(id) { const s = get('sheets', id); if (!s?.text) return toast('الورقة فاضية'); return copy(richPlain(htmlOf(s)), richClean(htmlOf(s), { out: true })); },
   img(id) { pick = id; if (!get('sheets', id)?.text) return toast('الورقة فاضية'); location.hash = 'images'; },
-  quote() { const s = getSelection(), t = s.toString().trim(); if (!t || !s.anchorNode?.parentElement?.closest('div.page')) return toast('حدّدي جملة من نصّها أول'); quote = t.slice(0, 300); draw(true); $('#noteText').focus(); },
+  quote() { const s = getSelection(), t = s.toString().trim(); if (!t || !s.anchorNode?.parentElement?.closest('div.page[data-sheet]')) return toast('حدّدي جملة من نصّها أول'); quote = t.slice(0, 300); draw(true); $('#noteText').focus(); },
   unquote() { quote = ''; draw(true); },
   noteDone: id => edit('notes', id, { done: !get('notes', id).done }),
   noteDel: id => drop('notes', id, 'انحذفت الملاحظة'),
@@ -331,9 +333,10 @@ const ACT = {
 };
 $('#new').onclick = () => newIssue();
 $('#shot button').onclick = () => $('#shot').close();
-document.addEventListener('mousedown', e => { if (e.target.closest('[data-act=quote],[data-act=bold]')) e.preventDefault(); }); // لا تضيّع التحديد
+document.addEventListener('mousedown', e => { if (e.target.closest('[data-act=quote]')) e.preventDefault(); }); // لا تضيّع التحديد
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.rt) { const m = richRun(b.dataset.rt); if (m) toast(m); return; }
   const { go, act, id, pick: p, issue: i } = b.dataset;
   if (go) location.hash = go;
   else if (i) { flushAll(); open(i); if (tab() === 'ideas') location.hash = 'write'; tell({ issue: i }); draw(true); }
@@ -353,14 +356,19 @@ document.addEventListener('submit', e => {
   draw(true);
 });
 document.addEventListener('input', e => {
+  const w = e.target.closest?.('[data-rich]');
+  if (w) {
+    const html = richClean(w.innerHTML); w.dataset.raw = html; blank(w);
+    edit('sheets', w.dataset.rich, { html, text: richText(html) }, 500);
+    tell({ typing: cur }); clearTimeout(typing); typing = setTimeout(() => tell({ typing: null }), 2500);
+    return draw();
+  }
   const { c, i, k } = e.target.dataset; if (!k) return;
   edit(c, i, { [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value }, 500);
-  if (c === 'sheets' && k === 'text') { tell({ typing: cur }); clearTimeout(typing); typing = setTimeout(() => tell({ typing: null }), 2500); }
   draw();
 });
 document.addEventListener('change', e => { if (e.target.id === 'size') { size = e.target.value; ls.set('size', size); draw(true); } });
 addEventListener('hashchange', () => { tell({ tab: tab() }); draw(true); scrollTo(0, 0); });
-addEventListener('resize', () => main.querySelectorAll('textarea.page').forEach(grow));
 
 // ---------- التشغيل ----------
 async function boot(hot = {}) {

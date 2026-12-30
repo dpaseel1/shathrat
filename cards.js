@@ -48,20 +48,35 @@ function words(par) {
   }).filter(w => w.t);
 }
 
+// نفس الشي للنص المنسّق: الكلمة تاخذ تنسيق أطول جزء فيها، لأن تقطيعها يكسر وصل الحروف
+function styled(runs) {
+  const out = []; let cur = null;
+  for (const r of runs) for (const t of r.t.split(/(\s+)/)) {
+    if (!t) continue;
+    if (/^\s+$/.test(t)) { cur = null; continue; }
+    if (!cur) out.push(cur = { t: '', n: 0 });
+    cur.t += t;
+    if (t.length > cur.n) Object.assign(cur, { b: r.b, i: r.i, u: r.u, s: r.s, c: r.c, m: r.m, z: r.z, n: t.length });
+  }
+  return out;
+}
+
 function layout(x, spec, s, W) {
   const rows = [];
   for (const b of spec.blocks) {
-    if (!(b.text || '').trim()) continue;
+    if (!b.paras?.length && !(b.text || '').trim()) continue;
     const size = b.size * s, face = b.face || FACE, lh = size * (b.lh || 1.34);
     const width = b.right ? W - b.pad : Math.min(W - (b.pad || 240), 1300);
     x.font = `${size}px ${face}`;
     const sp = x.measureText(' ').width;
     if (rows.length) rows.push({ gap: (b.gap ?? 40) * s });
-    b.text.trim().split(/\n+/).forEach((par, i) => {
+    (b.paras?.length ? b.paras : b.text.trim().split(/\n+/)).forEach((par, i) => {
+      const P = par.runs ? par : null, k = P?.k || 1;
       if (i) rows.push({ gap: size * .4 });
       let line = [], lw = 0;
-      const push = last => { if (line.length) rows.push({ b, size, face, h: lh, line, lw, sp, last, width }); };
-      for (const w of words(par)) {
+      const push = last => { if (line.length) rows.push({ b, size, face, h: lh * Math.max(...line.map(w => (w.z || 1) * k), k === 1 && line.every(w => w.z < 1) ? 1 : 0), line, lw, sp, last, width, align: P?.align, k }); };
+      for (const w of P ? styled(P.runs) : words(par)) {
+        w.fs = size * k * (w.z || 1); x.font = `${w.i ? 'italic ' : ''}${w.fs}px ${face}`;
         w.w = x.measureText(w.t).width;
         if (line.length && lw + sp + w.w > width) { push(false); line = []; lw = 0; }
         lw += (line.length ? sp : 0) + w.w;
@@ -94,18 +109,28 @@ function drawRow(x, r, y, W, t) {
   x.fillStyle = x.strokeStyle = b.sub ? t.sub : t.ink;
   x.lineWidth = size * .035; x.lineJoin = 'round';
   x.direction = 'rtl'; x.textAlign = 'right';
-  const just = b.justify && !r.last && line.length > 2 && r.lw > r.width * .72;
+  const al = r.align && r.align !== 'justify' ? r.align : b.align;
+  const just = (b.justify || r.align === 'justify') && al === b.align && !r.last && line.length > 2 && r.lw > r.width * .72;
   const gap = just ? sp + (r.width - r.lw) / (line.length - 1) : sp;
   const full = just ? r.width : r.lw;
   const side = (W - r.width) / 2, right = b.right ?? side;
-  let px = b.align === 'right' ? W - right : b.align === 'left' ? side + full : W / 2 + full / 2;
+  let px = al === 'right' ? W - right : al === 'left' ? side + full : W / 2 + full / 2;
   const base = y + r.h * .7;
-  if (!just && !line.some(w => w.b)) return x.fillText(line.map(w => w.t).join(' '), px, base);
-  for (const w of line) {
+  if (!just && (r.k || 1) === 1 && !line.some(w => w.b || w.i || w.u || w.s || w.c || w.m || w.z)) return x.fillText(line.map(w => w.t).join(' '), px, base);
+  const base0 = b.sub ? t.sub : t.ink;
+  line.forEach((w, i) => {
+    const next = line[i + 1], fs = w.fs || size, run = k => w.w + (next && next[k] === w[k] ? gap + 1 : 0);
+    if (w.m) { x.fillStyle = w.m; const l = run('m'); x.fillRect(px - l - 5, base - fs * .82, l + 10, fs * 1.18); }
+    // اللون اللي ما يبان على خلفية القالب يرجع للون القالب
+    const under = w.m || t.bg, col = w.c && contrast(w.c, under) >= 2.6 ? w.c : w.m ? '#3d090d' : base0;
+    x.fillStyle = x.strokeStyle = col; x.lineWidth = fs * .035;
+    x.font = `${w.i ? 'italic ' : ''}${fs}px ${r.face}`;
     x.fillText(w.t, px, base);
     if (w.b) x.strokeText(w.t, px, base);
+    if (w.u) { const l = run('u'); x.fillRect(px - l, base + fs * .2, l, Math.max(2, fs * .05)); }
+    if (w.s) { const l = run('s'); x.fillRect(px - l, base - fs * .22, l, Math.max(2, fs * .05)); }
     px -= w.w + gap;
-  }
+  });
 }
 
 function ground(x, W, H, t, k, watermark) {
@@ -219,7 +244,7 @@ const KINDS = {
       { text: d.poet, size: 38, sub: true, gap: 60 }] }) },
   essay: { name: 'نص', themes: ['dark', 'light'],
     spec: d => ({ title: d.title || d.topic, titleSize: 92, sub: d.pen && `بقلم: ${d.pen}`, blocks: [
-      { text: d.text, size: 48, align: 'right', pad: 250, justify: true, lh: 1.42 }] }) },
+      { text: d.text, paras: d.paras, size: 48, align: 'right', pad: 250, justify: true, lh: 1.42 }] }) },
 };
 
 const blobOf = c => new Promise(r => c.toBlob(r, 'image/png'));

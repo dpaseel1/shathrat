@@ -5,6 +5,7 @@
 - `index.html` الصفحة، و`app.js` الواجهة، و`cards.js` رسم القوالب
 - `backend.js` الدخول والحفظ، و`config.js` إعدادات Firebase
 - `firestore.rules` قواعد الحماية (تُلصق في Firebase بعد وضع الإيميلين هناك)
+- `rich.js` محرر التنسيق والنسخ واللصق
 - `assets.js` خط Hail والريشة
 
 الكتابات محفوظة في Firebase، وليست في هذا المستودع.

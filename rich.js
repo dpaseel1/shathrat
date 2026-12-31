@@ -153,8 +153,20 @@ function richRun(cmd) {
   } else X(c, v);
   ed.dispatchEvent(new Event('input', { bubbles: true })); richState();
 }
+// الكلام الجديد ياخذ نفس درجة اللون المحفوظ، وإلا طلع أغمق منه لين تتحدث الصفحة
+function richTint(ed) {
+  ed.querySelectorAll('font[color],[style*="color"],[style*="--c"]').forEach(e => {
+    const raw = e.style.color || e.getAttribute('color'), old = e.style.getPropertyValue('--c').trim(), c = raw ? /^(oklch|color)\(/.test(raw) && old ? old : inkOf(raw) : '';
+    if (c) { if (old !== c) e.style.setProperty('--c', c); return; }
+    if (!raw && !old) return;
+    e.removeAttribute('color'); e.style.removeProperty('color'); e.style.removeProperty('--c'); if (!e.getAttribute('style')) e.removeAttribute('style');
+  });
+}
+document.addEventListener('input', e => { const ed = e.target.closest?.('[data-rich]'); if (ed) richTint(ed); }, true);
 function richState() {
   const ed = richEd(), s = getSelection(); if (!ed || !ed.contains(s.anchorNode)) return;
+  const at = (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('[data-rich] font[color]'), ink = document.querySelector('.fmt .a');
+  if (ink) ink.style.borderBottomColor = at ? at.getAttribute('color') : 'currentColor';
   richSel = { a: s.anchorNode, ao: s.anchorOffset, f: s.focusNode, fo: s.focusOffset };
   for (const c of ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList', 'justifyCenter', 'justifyLeft', 'justifyFull', 'justifyRight']) {
     let on = false; try { on = document.queryCommandState(c); } catch {}

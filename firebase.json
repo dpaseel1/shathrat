@@ -3,7 +3,7 @@
     {
       "site": "shathrat101",
       "public": "dist",
-      "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js dist/",
+      "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js theme.js dist/",
       "headers": [
         {
           "source": "**",

@@ -11,7 +11,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%235b0e14'/%3E%3Cpath d='M16 6l5 5-5 5-5-5zM10 15l5 5-5 5-5-5zM22 15l5 5-5 5-5-5z' fill='%23e5dbc0'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri&family=Amiri+Quran&display=swap">
+<script>try { const t = localStorage.getItem('shadharat:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
 <style>
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 :root{color-scheme:light dark;--wine:#5b0e14;--sand:#e5dbc0;--bg:light-dark(#fffbd6,#260608);--paper:light-dark(#fffef3,#360a0f);--soft:light-dark(#f5e6c6,#4a1319);--line:light-dark(#dcc39f,#6d3434);--ink:light-dark(#3d090d,#efe6cf);--mute:light-dark(#7c4a45,#c9ab93);--red:light-dark(#8b0a1a,#f0cfcb);--on:light-dark(#fffbd6,#3d090d)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:19px/1.7 Hail,Amiri,serif;overflow-x:clip}
@@ -27,6 +29,7 @@ header a{text-decoration:none;display:inline-block}header a :is(h1,p){font-size:
 header .say{margin:4px 0 0;font-size:22px;max-width:24em;padding-inline-end:70px}
 header.small .in{padding-block:14px 18px}header.small a p{font-size:32px}header.small .say{display:none}header.small img{height:84%;bottom:4px}
 header :focus-visible{outline-color:var(--sand)}
+header>button{position:absolute;top:12px;left:clamp(12px,3vw,36px);min-height:44px;border:0;border-radius:8px;background:#722029;color:inherit;padding:4px 16px;cursor:pointer;z-index:1}header.small>button{top:50%;translate:0 -50%;left:clamp(84px,14vw,220px)}
 main{flex:1;padding-block:30px 70px}
 .btn{display:inline-flex;align-items:center;min-height:44px;border:0;border-radius:8px;background:var(--soft);padding:6px 18px;cursor:pointer;text-decoration:none}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:34px 24px}
@@ -46,9 +49,10 @@ footer{background:var(--wine);color:var(--sand);padding-block:22px}footer .in{di
 </style>
 </head>
 <body>
-<header id="top"><svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14Q52 36 100 0V38Q57 62 0 44Z"/></svg><img alt="" id="quill"><div class="in"><a href="/blog" id="home"></a><p class="say">لأن الكتابة متنفسٌ وشعور، جمعتنا هذه المساحة الدافئة..</p></div></header>
+<header id="top"><svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14Q52 36 100 0V38Q57 62 0 44Z"/></svg><img alt="" id="quill"><div class="in"><a href="/blog" id="home"></a><p class="say">لأن الكتابة متنفسٌ وشعور، جمعتنا هذه المساحة الدافئة..</p></div><button data-theme-flip></button></header>
 <main><div class="in" id="main" aria-live="polite"><p>نفتح المِحبرة…</p></div></main>
 <footer><div class="in"><span>شَذرات المِحبرة</span><a href="https://shathrat101.kitabh.com" target="_blank" rel="noopener">الاشتراك في النشرة على كتابة</a></div></footer>
+<script src="/theme.js"></script>
 <script src="/config.js"></script>
 <script src="/rich.js"></script>
 <script src="/blog.js"></script>

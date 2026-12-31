@@ -8,6 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%235b0e14'/%3E%3Cpath d='M16 6l5 5-5 5-5-5zM10 15l5 5-5 5-5-5zM22 15l5 5-5 5-5-5z' fill='%23e5dbc0'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri&family=Amiri+Quran&display=swap">
+<script>try { const t = localStorage.getItem('shadharat:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
 <style>
 :root{color-scheme:light dark;--wine:#5b0e14;--wine2:#722029;--sand:#e5dbc0;--bg:light-dark(#fffbd6,#260608);--paper:light-dark(#fffef3,#360a0f);--soft:light-dark(#f5e6c6,#4a1319);--line:light-dark(#dcc39f,#6d3434);--ink:light-dark(#3d090d,#efe6cf);--mute:light-dark(#7c4a45,#c9ab93);--red:light-dark(#8b0a1a,#f0cfcb);--on:light-dark(#fffbd6,#3d090d);--pink:#f0cfcb}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -80,13 +81,13 @@ div.page.empty{color:var(--mute)}
 .page :is(h2,h3,ul,ol,p){margin:0}.sheet .page h2{font-size:34px;line-height:38px;color:var(--red);padding-top:4px;margin-bottom:-4px}.page h3{font-size:27px;line-height:38px;color:var(--red)}
 .page :is(ul,ol){padding-inline-start:30px}.page ol{list-style-type:arabic-indic}
 .page blockquote{margin:0;padding-inline-start:16px;border-inline-start:3px solid var(--red)}
-.page font[style*="--c"]{color:light-dark(oklch(from var(--c) min(l,.62) c h),oklch(from var(--c) max(l,.68) c h))}
+.page [style*="--c"]{color:light-dark(oklch(from var(--c) min(l,.62) c h),oklch(from var(--c) max(l,.68) c h))!important}
 .page font[size="2"]{font-size:16px}.page font[size="3"]{font-size:21px}.page font[size="5"]{font-size:27px}.page font[size="6"]{font-size:34px}
 .page [style*=background-color]:not([style*=transparent]){color:#3d090d;border-radius:3px;color-scheme:light}.page a{color:var(--red)}.page :is(sub,sup){line-height:0}
 .fmt{display:flex;flex-wrap:wrap;gap:2px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:4}
 .fmt button{min-height:38px;min-width:32px;padding:2px 6px;background:none;display:inline-flex;align-items:center;justify-content:center;font-size:18px;white-space:nowrap}
 .fmt button:hover{background:var(--soft);filter:none}.fmt button[aria-pressed=true],.fmt button[aria-expanded=true]{background:var(--red);color:var(--on)}
-.fmt .menu{position:relative}.fmt .a{min-width:18px;text-align:center;border-bottom:3px solid #c2413f;line-height:1.3}.fmt .m{background:#ffe27a;color:#3d090d;padding:0 5px;border-radius:3px;line-height:1.4}
+.fmt .menu{position:relative}.fmt .a{min-width:18px;text-align:center;border-bottom:3px solid currentColor;line-height:1.3}.fmt .m{background:#ffe27a;color:#3d090d;padding:0 5px;border-radius:3px;line-height:1.4}
 .fmt .drop{position:absolute;top:100%;inset-inline-start:0;z-index:5;display:grid;width:max-content;max-width:calc(100vw - 24px);padding:8px;gap:4px;background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #26060840}
 .fmt .drop button{justify-content:start}.fmt :is(.link,.mujam){width:min(300px,calc(100vw - 24px))}.fmt :is(.link,.mujam) label{display:grid;gap:2px;padding:0 2px;font-size:16px}.fmt .drop button.main{background:var(--red);color:var(--on);justify-content:center}
 #spell{position:fixed;inset:auto auto 18px 18px;margin:0;width:min(380px,calc(100vw - 36px));max-height:62vh;overflow:auto;z-index:8;text-align:start;border:1px solid var(--line);box-shadow:0 10px 30px #26060855}#spell h2{flex:1;font-size:24px;color:var(--red)}#spell p{margin:8px 0;color:var(--mute)}
@@ -177,7 +178,7 @@ dialog::backdrop{background:#260608cc}dialog img{max-width:100%;max-height:68vh;
       <div class="tabs" role="tablist" id="tabs"></div>
       <span class="people" id="people"></span>
       <span class="sync" id="sync" role="status"></span>
-      <span class="tag" id="mode"></span><button class="quiet" id="out" hidden>خروج</button>
+      <span class="tag" id="mode"></span><button class="quiet" data-theme-flip></button><button class="quiet" id="out" hidden>خروج</button>
     </div>
     <div class="note" id="note" hidden></div>
     <main id="main"><div class="empty0"><h1>نفتح المِحبرة…</h1></div></main>
@@ -186,6 +187,7 @@ dialog::backdrop{background:#260608cc}dialog img{max-width:100%;max-height:68vh;
 <div id="toast" role="status" hidden><span></span><button hidden>تراجع</button></div>
 <dialog id="spell" aria-label="التدقيق الإملائي"><div class="row"><h2>التدقيق الإملائي</h2><button type="button" onclick="this.closest('dialog').close()">إغلاق</button></div><p role="status"></p><button type="button" class="main" data-go-spell hidden>موافقة، دقّقي النص</button><ul></ul></dialog>
 <dialog id="shot"><img alt="الصورة الجاهزة للحفظ"><p>اضغطي مطوّلًا على الصورة، أو بالزر الأيمن، ثم احفظيها.</p><button>إغلاق</button></dialog>
+<script src="theme.js"></script>
 <script src="assets.js"></script>
 <script src="cards.js"></script>
 <script src="rich.js"></script>

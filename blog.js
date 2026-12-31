@@ -1,0 +1,79 @@
+// المدونة العامة: تقرأ المنشور فقط (pub: true) من الأرشيف، بدون تسجيل دخول.
+(() => {
+const TYPES = ['essay', 'issue']; // المقالات فقط، وبطاقات السوشل ميديا ما تنعرض
+const el = document.getElementById('main'), esc = richEsc;
+const ROOT = `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents`, KEY = '?key=' + FIREBASE.apiKey;
+// الخط والريشة ملفهم كبير، فيتحمّل بالتوازي وما يأخّر المقالات
+window.dress = () => { document.getElementById('quill').src = window.QUILL; new FontFace('Hail', `url(${window.HAIL})`).load().then(f => document.fonts.add(f)).catch(() => {}); };
+
+const val = v => 'arrayValue' in v ? (v.arrayValue.values || []).map(val) : 'integerValue' in v ? +v.integerValue : Object.values(v)[0];
+const flat = d => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, val(v)])) });
+const pic = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u || '') ? u : '';
+const day = d => { const [y, m, a] = (d || '').split('-').map(Number); return a ? new Date(y, m - 1, a).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; };
+let list = null, turn = 0;
+
+let asking = null;
+const load = () => list ? Promise.resolve(list) : asking ||= ask().finally(() => { asking = null; });
+async function ask() {
+  const select = { fields: ['type', 'title', 'sub', 'date', 'gone'].map(fieldPath => ({ fieldPath })) };
+  const r = await fetch(ROOT + ':runQuery' + KEY, { method: 'POST', body: JSON.stringify({ structuredQuery: { select, from: [{ collectionId: 'archive' }], where: { compositeFilter: { op: 'AND', filters: [
+    { fieldFilter: { field: { fieldPath: 'pub' }, op: 'EQUAL', value: { booleanValue: true } } },
+    { fieldFilter: { field: { fieldPath: 'type' }, op: 'IN', value: { arrayValue: { values: TYPES.map(stringValue => ({ stringValue })) } } } }] } } } }) });
+  if (!r.ok) throw r.status;
+  list = (await r.json()).filter(x => x.document).map(x => flat(x.document)).filter(x => !x.gone && TYPES.includes(x.type))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.type === 'essay' ? -1 : 1));
+  return list;
+}
+async function one(c, id, only) {
+  const r = await fetch(`${ROOT}/${c}/${encodeURIComponent(id)}${KEY}${only ? '&mask.fieldPaths=' + only : ''}`);
+  if (r.status === 404 || r.status === 403) return null;
+  if (!r.ok) throw r.status;
+  return flat(await r.json());
+}
+function head(small) {
+  document.getElementById('top').classList.toggle('small', small);
+  document.getElementById('home').innerHTML = small ? '<p>شَذرات المِحبرة</p>' : '<h1>شَذرات المِحبرة</h1>';
+}
+function shelf() {
+  el.innerHTML = `${list.length ? '' : '<p>ما نُشر شيء بعد. مرّوا علينا قريبًا.</p>'}
+  <div class="shelf">${list.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}">${pic(x.thumb) ? `<img src="${pic(x.thumb)}" alt="">` : `<span class="nopic" aria-hidden="true" data-cover="${esc(x.id)}">${esc(x.title || '')}</span>`}<p class="tag">${esc(day(x.date))}</p><h2>${esc(x.title || '')}</h2>${x.sub ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>`;
+  // العناوين تطلع أول، والأغلفة تتحمّل لما يوصل لها القارئ
+  const see = new IntersectionObserver(es => es.forEach(async e => {
+    if (!e.isIntersecting) return; see.unobserve(e.target);
+    const x = list.find(y => y.id === e.target.dataset.cover); if (!x || x.bare) return;
+    try { x.thumb = pic((await one('archive', x.id, 'thumb'))?.thumb); x.bare = !x.thumb; } catch { return; }
+    if (x.thumb) { const i = new Image(); i.alt = ''; i.src = x.thumb; e.target.replaceWith(i); }
+  }), { rootMargin: '300px' });
+  el.querySelectorAll('[data-cover]').forEach(c => see.observe(c));
+}
+function article(a) {
+  const link = (x, w) => x ? `<a class="btn" href="/blog/${encodeURIComponent(x.id)}">${w}: ${esc(x.title || '')}</a>` : '';
+  const shot = k => `<img data-shot="${esc(a.id)}~${+k}" alt="${esc(`${a.title}${a.sub ? '، ' + a.sub : ''}`)}">`;
+  const own = (a.pics || []).filter(k => !(a.social || []).includes(k));
+  const pics = own.length ? `<div class="pics">${own.map(shot).join('')}</div>` : '';
+  el.innerHTML = `<article class="read"><p class="tag">${esc(day(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}</p><h1>${esc(a.title || '')}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}
+  ${pics}<div class="body">${richClean(a.html || '').replace(/⟦(\d+)⟧/g, (_, k) => shot(k))}</div>
+  <nav class="turn" aria-label="أعداد أخرى"><a class="btn" href="/blog">كل الأعداد</a></nav></article>`;
+  const here = el.querySelector('.turn');
+  load().then(l => { const n = l.findIndex(x => x.id === a.id); if (n >= 0) here.innerHTML = `${link(l[n + 1], 'السابق')}<a class="btn" href="/blog">كل الأعداد</a>${link(l[n - 1], 'التالي')}`; }).catch(() => {});
+  el.querySelectorAll('img[data-shot]').forEach(async i => { try { const s = pic((await one('shots', i.dataset.shot))?.src); if (s) return i.src = s; } catch {} i.remove(); });
+}
+async function show(top) {
+  const me = ++turn, id = decodeURIComponent(location.pathname.replace(/^\/blog\/?/, '').replace(/\/$/, ''));
+  head(!!id);
+  try {
+    const more = load(); more.catch(() => {});
+    const a = id ? await one('archive', id) : await more && 0;
+    if (me !== turn) return;
+    if (!id) shelf(); else if (a && !a.gone && TYPES.includes(a.type)) article(a); else el.innerHTML = '<p>ما لقينا هذا العدد. يمكن تغيّر رابطه أو ما عاد منشورًا.</p><p><a class="btn" href="/blog">كل الأعداد</a></p>';
+    document.title = id && a ? `${a.title} | شَذرات المِحبرة` : 'شَذرات المِحبرة';
+    if (top) scrollTo(0, 0);
+  } catch { if (me === turn) el.innerHTML = '<p>ما قدرنا نفتح المدونة الآن. تأكدوا من الاتصال وحدّثوا الصفحة.</p>'; }
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="/blog"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); show(true);
+});
+addEventListener('popstate', () => show());
+show();
+})();

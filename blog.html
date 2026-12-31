@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>شَذرات المِحبرة</title>
+<meta name="description" content="لأن الكتابة متنفسٌ وشعور، جمعتنا هذه المساحة الدافئة..">
+<meta property="og:title" content="شَذرات المِحبرة">
+<meta property="og:description" content="لأن الكتابة متنفسٌ وشعور، جمعتنا هذه المساحة الدافئة..">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#5b0e14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%235b0e14'/%3E%3Cpath d='M16 6l5 5-5 5-5-5zM10 15l5 5-5 5-5-5zM22 15l5 5-5 5-5-5z' fill='%23e5dbc0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri&family=Amiri+Quran&display=swap">
+<style>
+:root{color-scheme:light dark;--wine:#5b0e14;--sand:#e5dbc0;--bg:light-dark(#fffbd6,#260608);--paper:light-dark(#fffef3,#360a0f);--soft:light-dark(#f5e6c6,#4a1319);--line:light-dark(#dcc39f,#6d3434);--ink:light-dark(#3d090d,#efe6cf);--mute:light-dark(#7c4a45,#c9ab93);--red:light-dark(#8b0a1a,#f0cfcb);--on:light-dark(#fffbd6,#3d090d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:19px/1.7 Hail,Amiri,serif;overflow-x:clip}
+h1,h2,h3{font-weight:400;line-height:1.4;margin:0}a{color:inherit}
+button,input{font:inherit;color:inherit}[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.in{width:100%;max-width:1120px;margin:auto;padding-inline:clamp(18px,4vw,40px)}
+header{position:relative;overflow:hidden;background:var(--wine);color:var(--sand)}
+header svg{position:absolute;inset:auto 0 0;width:100%;height:46%;fill:#682225}
+header img{position:absolute;left:clamp(8px,6vw,90px);bottom:10px;height:78%;filter:invert(88%) sepia(14%) saturate(480%) hue-rotate(5deg)}
+header .in{position:relative;padding-block:44px 58px}
+header a{text-decoration:none;display:inline-block}header a :is(h1,p){font-size:clamp(44px,8vw,76px);line-height:1.35;margin:0}
+header .say{margin:4px 0 0;font-size:22px;max-width:24em;padding-inline-end:70px}
+header.small .in{padding-block:14px 18px}header.small a p{font-size:32px}header.small .say{display:none}header.small img{height:84%;bottom:4px}
+header :focus-visible{outline-color:var(--sand)}
+main{flex:1;padding-block:30px 70px}
+.btn{display:inline-flex;align-items:center;min-height:44px;border:0;border-radius:8px;background:var(--soft);padding:6px 18px;cursor:pointer;text-decoration:none}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:34px 24px}
+.past{text-decoration:none;display:block}.past :is(img,.nopic){display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:4px;margin-bottom:10px;box-shadow:0 0 0 1px var(--line)}
+.past .nopic{display:grid;place-content:center;padding:18px;text-align:center;background:var(--wine);color:var(--sand);font-size:34px;line-height:1.4}
+.past h2{font-size:26px;color:var(--red)}.past:hover h2{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
+.tag{color:var(--mute);font-size:17px;margin:0}.two{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-width:560px){header:not(.small) img{height:46%;left:14px;bottom:8px}header .say{padding-inline-end:0;font-size:20px;max-width:none}header:not(.small) .in{padding-block:30px 118px}.shelf{grid-template-columns:1fr 1fr;gap:26px 14px}.past h2{font-size:22px}.past .nopic{font-size:26px;padding:10px}}
+.read{max-width:760px}.read h1{font-size:clamp(36px,7vw,54px);color:var(--red);margin-top:6px}.read .sub{font-size:23px;margin:4px 0 0;white-space:pre-line}
+.body{font-size:22px;line-height:2.05;margin:28px 0;overflow-wrap:anywhere}.body>*{margin:0 0 14px}.body img{display:block;max-width:100%;max-height:85vh;margin:14px auto;border-radius:4px}
+.body :is(h2,h3){font-size:31px;color:var(--red);margin-top:30px}.body blockquote{border-inline-start:3px solid var(--red);padding-inline-start:18px}.body a{color:var(--red)}
+.body [style*=background-color]{color:#3d090d}.body font[style*="--c"]{color:light-dark(oklch(from var(--c) min(l,.55) c h),oklch(from var(--c) max(l,.68) c h))}
+.body font[size="2"]{font-size:17px}.body font[size="5"]{font-size:28px}.body font[size="6"]{font-size:36px}
+.pics{display:grid;gap:18px;margin:26px 0}.pics img{display:block;width:100%;max-width:520px;margin:auto;border-radius:4px;min-height:80px}
+.turn{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;border-top:1px solid var(--line);padding-top:22px;margin-top:36px}
+footer{background:var(--wine);color:var(--sand);padding-block:22px}footer .in{display:flex;flex-wrap:wrap;gap:6px 26px;justify-content:space-between}
+</style>
+</head>
+<body>
+<header id="top"><svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14Q52 36 100 0V38Q57 62 0 44Z"/></svg><img alt="" id="quill"><div class="in"><a href="/blog" id="home"></a><p class="say">لأن الكتابة متنفسٌ وشعور، جمعتنا هذه المساحة الدافئة..</p></div></header>
+<main><div class="in" id="main" aria-live="polite"><p>نفتح المِحبرة…</p></div></main>
+<footer><div class="in"><span>شَذرات المِحبرة</span><a href="https://shathrat101.kitabh.com" target="_blank" rel="noopener">الاشتراك في النشرة على كتابة</a></div></footer>
+<script src="/config.js"></script>
+<script src="/rich.js"></script>
+<script src="/blog.js"></script>
+<script src="/assets.js" async onload="dress()"></script>
+</body>
+</html>

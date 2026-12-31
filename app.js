@@ -12,11 +12,12 @@ const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل �
 S.archive = new Map(); // يتحمّل أول ما تنفتح صفحته، عشان الموقع يفتح بسرعة
 S.suggest = new Map(); // اقتراحات القراء من المدونة
 const pend = {};                                                // تعديلات ما انحفظت بعد
-const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار'], ['archive', 'الأرشيف']];
+const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار'], ['asks', 'اقتراحات القرّاء'], ['archive', 'الأرشيف']];
 const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
 const PLAT = [['kitabh', 'كتابة'], ['substack', 'سبستاك'], ['insta', 'انستغرام']];
 let db, user, downloads, room, uid = 'me', names = {}, peers = [], loaded = false, readOnly = false;
 let cur = ls.get('issue'), pick = 'cover', size = SIZES[ls.get('size')] ? ls.get('size') : '3x4';
+let seenTab = '';
 const tab = () => TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'write';
 
 // ---------- البيانات ----------
@@ -98,7 +99,7 @@ function signature() {
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf]), sheets().map(s => s.id)],
     t === 'publish' && [arcOn, get('archive', 'n' + cur)?.pub, allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
     t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at, a.pub])],
-    readerAsks().length, t === 'ideas' && readerAsks().map(x => x.id), t === 'ideas' && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
+    readerAsks().length, t === 'asks' && readerAsks().map(x => x.id), (t === 'ideas' || t === 'asks') && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
 }
 function draw(force) {
   const n = signature();
@@ -110,11 +111,15 @@ function rebuild() {
   const ed = main.querySelector('.page[data-rich]'), sel = getSelection(), at = ed && ed.contains(sel.anchorNode) ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null, held = a === ed;
   const list = issues();
   if (loaded && !get('issues', cur)?.at || get('issues', cur)?.gone) cur = list[0]?.id || null;
-  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}${k === 'ideas' && readerAsks().length ? ` <small class="dot">${ar(readerAsks().length)}</small>` : ''}</button>`).join('');
+  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}${k === 'asks' && readerAsks().length ? ` <small class="dot">${ar(readerAsks().length)}</small>` : ''}</button>`).join('');
+  if (seenTab !== tab()) { // التبويب المفتوح يبان كامل على الجوال
+    seenTab = tab(); const n = $('#tabs'), a = n.getBoundingClientRect(), b = n.querySelector('[aria-selected=true]').getBoundingClientRect();
+    n.scrollLeft += b.left + b.width / 2 - a.left - a.width / 2;
+  }
   $('#list').innerHTML = list.map(i => `<button data-issue="${esc(i.id)}" aria-current="${i.id === cur}"><span class="h">${esc(i.topic || 'عدد بلا عنوان')}</span><small>${esc(nice(i.date))}</small></button>`).join('');
   if (!loaded) return;
   document.body.classList.toggle('wide', tab() === 'write' && ls.get('wide') === '1');
-  main.innerHTML = tab() === 'archive' ? archiveView() : tab() === 'ideas' ? ideasView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
+  main.innerHTML = tab() === 'archive' ? archiveView() : tab() === 'ideas' ? ideasView() : tab() === 'asks' ? askedView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
   const nu = main.querySelector('.page[data-rich]');
   if (ed && nu && ed.dataset.rich === nu.dataset.rich) { ed.contentEditable = nu.contentEditable; nu.replaceWith(ed); if (held) { ed.focus({ preventScroll: true }); if (at) getSelection().setBaseAndExtent(...at); } } // المحرر نفسه يبقى عشان المؤشر ما ينقز
   loose.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
@@ -387,17 +392,20 @@ function openSuggest() {
 }
 const sentAt = x => x.sent?.seconds ? x.sent.seconds * 1000 : 0;
 const readerAsks = () => all('suggest').sort((a, b) => sentAt(b) - sentAt(a));
+// أفكار الكاتبتين لحالها، واللي احتفظوا فيه من القراء لحاله
+const ideasOf = readers => all('ideas').filter(i => !!i.from === readers).sort((a, b) => Object.values(b.love || {}).filter(Boolean).length - Object.values(a.love || {}).filter(Boolean).length || b.first - a.first);
+const ideaCard = i => { const v = Object.entries(i.love || {}).filter(e => e[1]).map(e => e[0]); return `<article class="idea">${i.topic ? `<h3>${esc(i.topic)}</h3>` : ''}${i.idea ? `<p class="say">${esc(i.idea)}</p>` : ''}${i.sadr ? `<p>${esc(i.sadr)}</p>` : ''}${i.ajz ? `<p>${esc(i.ajz)}</p>` : ''}<small>${esc([i.poet, i.from ? `من القرّاء: ${i.from}` : `اقتراح ${penOf(i.by) || 'منك'}`].filter(Boolean).join('، '))}</small>
+    <div class="row"><button data-act="love" data-id="${esc(i.id)}" aria-pressed="${v.includes(uid)}">أعجبني${v.length ? ' ' + ar(v.length) : ''}</button><button data-act="use" data-id="${esc(i.id)}">ابدئي به عددًا</button><button data-act="ideaDel" data-id="${esc(i.id)}">حذف</button></div></article>`; };
 function askedView() {
-  const l = readerAsks();
-  return `<section class="asked"><h2 class="sec">اقتراحات القرّاء${l.length ? ` <small>${ar(l.length)}</small>` : ''}</h2>${l.length ? `<div class="ideas">${l.map(x => `<article class="idea"><p class="say">${esc(x.text)}</p><small>${esc([x.name || 'بدون اسم', sentAt(x) && new Date(sentAt(x)).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })].filter(Boolean).join('، '))}</small><div class="row"><button class="main" data-act="askKeep" data-id="${esc(x.id)}">أضيفيه للبنك</button><button data-act="askDrop" data-id="${esc(x.id)}">حذف</button></div></article>`).join('')}</div>` : '<p>ما وصل شي جديد. اللي يكتبه الناس في مدونتكم يطلع لكم هنا.</p>'}</section>`;
+  const l = readerAsks(), kept = ideasOf(true);
+  return `<div class="wrap"><section class="asked"><h2 class="sec">الجديد من القرّاء${l.length ? ` <small>${ar(l.length)}</small>` : ''}</h2>${l.length ? `<div class="ideas">${l.map(x => `<article class="idea"><p class="say">${esc(x.text)}</p><small>${esc([x.name || 'بدون اسم', sentAt(x) && new Date(sentAt(x)).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })].filter(Boolean).join('، '))}</small><div class="row"><button class="main" data-act="askKeep" data-id="${esc(x.id)}">احتفظي فيه</button><button data-act="askDrop" data-id="${esc(x.id)}">حذف</button></div></article>`).join('')}</div>` : '<p>ما وصل شي جديد. اللي يكتبه الناس في مدونتكم يطلع لكم هنا.</p>'}</section>${kept.length ? `<h2 class="sec">اقتراحات احتفظتوا فيها</h2><div class="ideas">${kept.map(ideaCard).join('')}</div>` : ''}</div>`;
 }
 function ideasView() {
-  const l = all('ideas').sort((a, b) => Object.values(b.love || {}).filter(Boolean).length - Object.values(a.love || {}).filter(Boolean).length || b.first - a.first);
-  return `<div class="wrap">${askedView()}<h2 class="sec">أفكار للأعداد الجاية</h2>
+  const l = ideasOf(false);
+  return `<div class="wrap"><h2 class="sec">أفكار للأعداد الجاية</h2>
   <form class="newidea" data-form="idea"><input id="iTopic" data-loose placeholder="الموضوع" aria-label="الموضوع"><input id="iIdea" data-loose placeholder="فكرة أو سؤال أو اقتباس" aria-label="فكرة أو سؤال أو اقتباس"><input id="iSadr" data-loose placeholder="صدر البيت" aria-label="صدر البيت"><input id="iAjz" data-loose placeholder="عجز البيت" aria-label="عجز البيت"><input id="iPoet" data-loose placeholder="الشاعر أو المصدر" aria-label="الشاعر أو المصدر"><button class="main">أضيفي للبنك</button></form>
   ${l.length ? '' : '<p>البنك فاضي. إذا مرّ عليك بيت أو موضوع يستاهل، حطّيه هنا وخلّي صديقتك تصوّت عليه. ما يلزم تعبّين كل الخانات.</p>'}
-  <div class="ideas">${l.map(i => { const v = Object.entries(i.love || {}).filter(e => e[1]).map(e => e[0]); return `<article class="idea">${i.topic ? `<h3>${esc(i.topic)}</h3>` : ''}${i.idea ? `<p class="say">${esc(i.idea)}</p>` : ''}${i.sadr ? `<p>${esc(i.sadr)}</p>` : ''}${i.ajz ? `<p>${esc(i.ajz)}</p>` : ''}<small>${esc([i.poet, i.from ? `من القرّاء: ${i.from}` : `اقتراح ${penOf(i.by) || 'منك'}`].filter(Boolean).join('، '))}</small>
-    <div class="row"><button data-act="love" data-id="${esc(i.id)}" aria-pressed="${v.includes(uid)}">أعجبني${v.length ? ' ' + ar(v.length) : ''}</button><button data-act="use" data-id="${esc(i.id)}">ابدئي به عددًا</button><button data-act="ideaDel" data-id="${esc(i.id)}">حذف</button></div></article>`; }).join('')}</div></div>`;
+  <div class="ideas">${l.map(ideaCard).join('')}</div></div>`;
 }
 
 // ---------- الأرشيف ----------
@@ -550,7 +558,7 @@ const ACT = {
   async arcDel(id) { if (get('archive', id).pub && !await setPub(id, false)) return; reading = ''; drop('archive', id, 'انحذف من الأرشيف'); },
   arcCopy(id) { const h = (get('archive', id).html || '').replace(/⟦\d+⟧/g, ''); return copy(richPlain(h), richClean(h, { out: true })); },
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
-  askKeep(id) { const x = get('suggest', id); edit('ideas', rid(), { topic: '', idea: x.text, sadr: '', ajz: '', poet: '', from: x.name || 'بدون اسم', by: uid, first: Date.now(), love: {} }); edit('suggest', id, { gone: true }); draw(true); toast('انضاف للبنك'); },
+  askKeep(id) { const x = get('suggest', id); edit('ideas', rid(), { topic: '', idea: x.text, sadr: '', ajz: '', poet: '', from: x.name || 'بدون اسم', by: uid, first: Date.now(), love: {} }); edit('suggest', id, { gone: true }); draw(true); toast('احتفظنا بالاقتراح'); },
   askDrop: id => drop('suggest', id, 'انحذف الاقتراح'),
   love: id => edit('ideas', id, { love: { ...get('ideas', id).love, [uid]: !get('ideas', id).love?.[uid] } }),
   use(id) { const i = get('ideas', id); newIssue({ kind: i.sadr || i.ajz ? 'bayt' : 'topic', idea: i.idea || '', topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
@@ -576,7 +584,7 @@ document.addEventListener('click', async e => {
   if (b.dataset.rt) { const m = richRun(b.dataset.rt); if (m) toast(m); return; }
   const { go, act, id, pick: p, issue: i } = b.dataset;
   if (go) location.hash = go;
-  else if (i) { flushAll(); open(i); if (tab() === 'ideas') location.hash = 'write'; tell({ issue: i }); draw(true); }
+  else if (i) { flushAll(); open(i); if (tab() === 'ideas' || tab() === 'asks') location.hash = 'write'; tell({ issue: i }); draw(true); }
   else if (p) { pick = p; draw(true); }
   else if (act) { b.disabled = act === 'packAll' || act === 'saveAll'; try { await ACT[act](id); } finally { b.disabled = false; } draw(); }
 });

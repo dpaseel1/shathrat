@@ -35,6 +35,12 @@ main{flex:1;padding-block:30px 70px}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:34px 24px}
 .past{text-decoration:none;display:block}.past :is(img,.nopic){display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:4px;margin-bottom:10px;box-shadow:0 0 0 1px var(--line)}
 .past .nopic{display:grid;place-content:center;padding:18px;text-align:center;background:var(--wine);color:var(--sand);font-size:34px;line-height:1.4}
+/* غلاف المجلة: تدرّج عنابي من فوق يتلاشى، والشعار في الزاوية */
+.cover{position:relative;display:block;width:100%;aspect-ratio:4/5;margin-bottom:10px;border-radius:4px;overflow:hidden;container-type:inline-size;box-shadow:0 0 0 1px var(--line)}
+.past .cover :is(img,.nopic){width:100%;height:100%;aspect-ratio:auto;margin:0;border-radius:0;box-shadow:none}
+.cover::before{content:"";position:absolute;inset:0;background:linear-gradient(#5b0e14 0,#5b0e14f0 9%,#5b0e14c7 20%,#5b0e1480 33%,#5b0e1438 46%,#5b0e1400 60%)}.cover:has(.nopic)::before{background:linear-gradient(#36060a,#36060a00 42%)}
+.mast{position:absolute;top:5cqi;right:5.5cqi;display:flex;align-items:center;gap:2.5cqi;color:#efe6cf;font-size:8.2cqi;line-height:1.3;text-align:start}
+.mast i{width:14cqi;aspect-ratio:516/865;background:currentColor;mask:var(--quill) center/contain no-repeat}
 .past h2{font-size:26px;color:var(--red)}.past:hover h2{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
 .tag{color:var(--mute);font-size:17px;margin:0}.two{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media(max-width:560px){header:not(.small) img{height:46%;left:14px;bottom:8px}header .say{padding-inline-end:0;font-size:20px;max-width:none}header:not(.small) .in{padding-block:30px 118px}.shelf{grid-template-columns:1fr 1fr;gap:26px 14px}.past h2{font-size:22px}.past .nopic{font-size:26px;padding:10px}}

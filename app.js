@@ -10,7 +10,7 @@ const count = t => (t || '').split(/\s+/).filter(Boolean).length;
 const COLLS = ['issues', 'sheets', 'cards', 'notes', 'ideas', 'people'];
 const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل من القاعدة
 const pend = {};                                                // تعديلات ما انحفظت بعد
-const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأبيات']];
+const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار']];
 const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
 const PLAT = [['kitabh', 'كتابة'], ['substack', 'سبستاك'], ['insta', 'انستغرام']];
 let db, user, downloads, room, uid = 'me', names = {}, peers = [], loaded = false, readOnly = false;
@@ -23,7 +23,16 @@ const all = c => { const ids = new Set(S[c].keys()); for (const k in pend) if (k
 const issues = () => all('issues').sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
 const issue = () => get('issues', cur);
 const mine = () => `${cur}~${uid}`;
-const sheets = () => all('sheets').filter(s => s.issue === cur).sort((a, b) => (a.first || 0) - (b.first || 0));
+const allSheets = () => all('sheets').filter(s => s.issue === cur).sort((a, b) => (a.first || 0) - (b.first || 0));
+// مسودة الثانية ما تنعرض أبدًا قبل «إنهاء النص»، وإذا انتهت قبلك تنتظر لين تنهين نصك أو تطلبين عرضها
+const peeked = () => ls.get('peek:' + cur) === '1';
+const shown = s => s.by === uid || !!s.done && (!!get('sheets', mine())?.done || peeked());
+const sheets = () => allSheets().filter(shown);
+// بداية العدد: بيت أو موضوع أو سؤال أو اقتباس
+const STARTS = { bayt: ['بيت شعر'], topic: ['موضوع', 'وش الفكرة اللي بتكتبون عنها؟ (اختياري)'], ask: ['سؤال', 'اكتبي السؤال هنا'], quote: ['اقتباس', 'اكتبي الاقتباس هنا'] };
+const startOf = i => STARTS[i?.kind] ? i.kind : 'bayt';
+const opener = i => (startOf(i) === 'bayt' ? [i?.sadr, i?.ajz].filter(Boolean).join('\n') : (i?.idea || '').trim());
+const startFields = () => startOf(issue()) === 'bayt' ? [['sadr', 'الصدر', 'صدرُ البيتِ يُكتبُ هنا'], ['ajz', 'العجز', 'وعجزُه يستقرُّ هنا'], ['poet', 'الشاعر', 'اسم الشاعر']] : [['idea', STARTS[startOf(issue())][0], STARTS[startOf(issue())][1], 2], ['poet', 'المصدر', 'المصدر أو القائل (اختياري)']];
 const penOf = id => get('people', id)?.pen || names[id] || (id === uid ? '' : 'صديقتك');
 
 const flying = {}, timers = {};
@@ -83,9 +92,9 @@ let sig = '';
 function signature() {
   const t = tab();
   return JSON.stringify([loaded, readOnly, t, cur, pick, size, issues().map(i => [i.id, i.topic, i.date]),
-    t === 'write' && [sheets().map(s => [s.id, s.done, penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
+    startOf(issue()), t === 'write' && [allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf]), sheets().map(s => s.id)],
-    t === 'publish' && [issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
+    t === 'publish' && [allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
     t === 'ideas' && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
 }
 function draw(force) {
@@ -103,7 +112,7 @@ function rebuild() {
   if (!loaded) return;
   main.innerHTML = tab() === 'ideas' ? ideasView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
   const nu = main.querySelector('.page[data-rich]');
-  if (ed && nu && ed.dataset.rich === nu.dataset.rich) { nu.replaceWith(ed); if (held) { ed.focus({ preventScroll: true }); if (at) getSelection().setBaseAndExtent(...at); } } // المحرر نفسه يبقى عشان المؤشر ما ينقز
+  if (ed && nu && ed.dataset.rich === nu.dataset.rich) { ed.contentEditable = nu.contentEditable; nu.replaceWith(ed); if (held) { ed.focus({ preventScroll: true }); if (at) getSelection().setBaseAndExtent(...at); } } // المحرر نفسه يبقى عشان المؤشر ما ينقز
   loose.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
   if (keep) { const e = document.getElementById(keep[0]); if (e) { if (keep[3] != null) e.value = keep[3]; e.focus({ preventScroll: true }); try { e.setSelectionRange(keep[1], keep[2]); } catch {} } }
   refresh();
@@ -131,24 +140,28 @@ function refresh() {
 const htmlOf = s => s?.html ?? (s?.text ? richFrom(s.text) : '');
 const blank = e => e.classList.toggle('blank', !e.textContent && !e.querySelector('li,blockquote,h2,h3') && e.children.length < 2);
 
-const emptyView = () => `<div class="empty0"><h1>صدرُ البيتِ يُكتبُ هنا</h1><p>كل عدد يبدأ بموضوع وبيت شعر، ثم ورقة لك وورقة لصديقتك جنب بعض، والفقرات الأربع معه في نفس المكان.</p><button data-act="new">ابدئي أول عدد</button></div>`;
+const emptyView = () => `<div class="empty0"><h1>من هنا يبدأ العدد</h1><p>اختاروا بيت شعر أو موضوع أو سؤال، ثم كل وحدة تكتب في ورقتها. ما يطلع النص للثانية إلا بعد إنهائه.</p><button data-act="new">ابدئي أول عدد</button></div>`;
 
 function writeView() {
-  const list = sheets(), me = get('sheets', mine()), others = list.filter(s => s.by !== uid);
+  const list = sheets(), me = get('sheets', mine()), others = list.filter(s => s.by !== uid), away = allSheets().filter(s => !shown(s)), k = startOf(issue());
   const notes = all('notes').filter(n => n.issue === cur).sort((a, b) => a.first - b.first);
   return `<section class="verse"><svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14Q52 36 100 0V38Q57 62 0 44Z"/></svg><img src="${window.QUILL}" alt=""><div>
     ${f('issues', cur, 'topic', 'موضوع العدد', { cls: 'topic' })}
-    <div class="bayt">${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</div>
-    <div class="meta">${f('issues', cur, 'poet', 'اسم الشاعر')}${f('issues', cur, 'date', 'تاريخ العدد', { type: 'date' })}</div></div></section>
+    <div class="starts" role="group" aria-label="بداية العدد">${Object.entries(STARTS).map(([s, [n]]) => `<button data-act="start" data-id="${s}" aria-pressed="${s === k}">${n}</button>`).join('')}</div>
+    ${k === 'bayt' ? `<div class="bayt">${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</div>` : f('issues', cur, 'idea', STARTS[k][1], { rows: 2, cls: 'startText', label: STARTS[k][0] })}
+    <div class="meta">${f('issues', cur, 'poet', k === 'bayt' ? 'اسم الشاعر' : 'المصدر أو القائل (اختياري)')}${f('issues', cur, 'date', 'تاريخ العدد', { type: 'date' })}</div></div></section>
   <div class="wrap"><div class="sheets">
-    <article class="sheet"><header>${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}<button class="quiet" data-act="done" aria-pressed="${!!me?.done}">${me?.done ? 'جاهز، ارجعي للتعديل' : 'خلّصت نصّي'}</button></header>
-      ${readOnly ? '' : richBar()}
-      <div class="page" data-rich="${esc(mine())}" contenteditable="${!readOnly}" role="textbox" aria-multiline="true" aria-label="ورقتك" data-ph="اكتبي هنا، سطرًا بعد سطر…" spellcheck="true"></div>
+    <article class="sheet"><header>${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}<button class="${me?.done ? '' : 'main'}" data-act="done">${me?.done ? 'رجوع للتعديل' : 'إنهاء النص'}</button></header>
+      <p class="state">${me?.done ? 'نصّك مكتمل وظاهر لصديقتك. إذا رجعتي للتعديل يختفي عنها.' : 'مسودة ما تشوفها إلا أنتِ، لين تضغطين «إنهاء النص».'}</p>
+      ${readOnly || me?.done ? '' : richBar()}
+      <div class="page" data-rich="${esc(mine())}" contenteditable="${!readOnly && !me?.done}" role="textbox" aria-multiline="true" aria-label="ورقتك" data-ph="اكتبي هنا، سطرًا بعد سطر…" spellcheck="true"></div>
       <footer><button class="quiet" data-act="copySheet" data-id="${esc(mine())}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(mine())}">حوّليه لصور</button><span class="tag" data-words="${esc(mine())}"></span></footer></article>
     ${others.map(s => `<article class="sheet"><header><h2>${esc(penOf(s.by))}</h2><span class="tag ${s.done ? 'on' : ''}" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></span></header>
       <div class="page empty" data-sheet="${esc(s.id)}" tabindex="0"></div>
-      <footer><button class="quiet" data-act="quote">علّقي على المحدَّد</button><button class="quiet" data-act="copySheet" data-id="${esc(s.id)}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(s.id)}">حوّليه لصور</button><span class="tag" data-words="${esc(s.id)}"></span></footer></article>`).join('')
-      || `<article class="sheet"><header><h2>ورقة صديقتك</h2></header><div class="page empty">تظهر كتابتها هنا مباشرة أول ما تبدأ. إذا ما دخلت بعد، أرسلي لها رابط الموقع وتدخل بإيميلها.</div></article>`}
+      <footer><button class="quiet" data-act="quote">علّقي على المحدَّد</button><button class="quiet" data-act="copySheet" data-id="${esc(s.id)}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(s.id)}">حوّليه لصور</button><span class="tag" data-words="${esc(s.id)}"></span></footer></article>`).join('')}
+    ${away.map(s => `<article class="sheet"><header><h2>${esc(penOf(s.by))}</h2><span class="tag ${s.done ? 'on' : ''}" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></span></header>
+      <div class="veil"><p>${s.done ? 'أنهت نصّها. يطلع لك أول ما تنهين نصّك، عشان ما تتأثر فكرتك.' : 'نصّها مخفي لين تنهيه، ونصّك مخفي عنها بعد.'}</p>${s.done ? '<button data-act="peek">اعرضيه الآن</button>' : ''}</div></article>`).join('')}
+    ${others.length + away.length ? '' : `<article class="sheet"><header><h2>ورقة صديقتك</h2></header><div class="veil"><p>ما بدأت بعد. لما تكتب يبقى نصّها مخفي لين تنهيه.</p></div></article>`}
   </div>
   <section class="margin"><h2 class="sec">هامش العدد</h2>
     ${quote ? `<div class="row"><q>${esc(quote)}</q><button class="quiet" data-act="unquote">إزالة الاقتباس</button></div>` : ''}
@@ -159,7 +172,7 @@ function writeView() {
 
 // كل ما يتحول صورة في هذا العدد
 function items() {
-  const out = [{ id: 'cover', kind: 'cover', name: 'غلاف البيت' }];
+  const out = [{ id: 'cover', kind: 'cover', name: 'غلاف العدد' }];
   for (const s of sheets()) if (s.text) out.push({ id: s.id, kind: 'essay', name: `نص ${penOf(s.by) || 'أنتِ'}` });
   const cards = all('cards').filter(c => c.issue === cur);
   for (const t of FOUR) {
@@ -174,14 +187,14 @@ function dataOf(it) {
   if (it.kind === 'essay') { const s = get('sheets', it.id); return { ...s, paras: s?.html ? richParas(s.html) : null, topic: issue()?.topic, pen: penOf(s?.by) }; }
   return get('cards', it.id) || {};
 }
-const filled = it => { const d = dataOf(it); return it.kind === 'cover' ? !!(d.sadr || d.topic) : it.kind === 'essay' ? !!d.text : KINDS[it.kind].fields.some(([k]) => k !== 'pen' && k !== 'intro' && d[k]?.trim()); };
+const filled = it => { const d = dataOf(it); return it.kind === 'cover' ? !!(opener(d) || d.topic) : it.kind === 'essay' ? !!d.text : KINDS[it.kind].fields.some(([k]) => k !== 'pen' && k !== 'intro' && d[k]?.trim()); };
 const picked = () => { const l = items(); return l.find(i => i.id === pick) || l[0]; };
 
 function imagesView() {
   const it = picked(), K = KINDS[it.kind], c = get('cards', it.id);
   const src = it.kind === 'cover' ? ['issues', cur] : it.kind === 'essay' ? ['sheets', it.id] : ['cards', it.id];
   const zoomable = it.kind === 'essay' && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
-  const body = it.kind === 'cover' ? `<label>الموضوع${f('issues', cur, 'topic', 'موضوع العدد')}</label><label>الصدر${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}</label><label>العجز${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</label><label>الشاعر${f('issues', cur, 'poet', 'اسم الشاعر')}</label>`
+  const body = it.kind === 'cover' ? `<label>الموضوع${f('issues', cur, 'topic', 'موضوع العدد')}</label>${startFields().map(([k, l, ph, r]) => `<label>${l}${f('issues', cur, k, ph, { rows: r, label: l })}</label>`).join('')}`
     : it.kind === 'essay' ? `<p>النص يجي من ورقة الكتابة، وإذا طال يتوزّع على أكثر من صورة. <button data-go="write">عدّلي النص</button></p>`
     : K.fields.map(([k, l, ph, r]) => `<label>${l}${f('cards', it.id, k, ph, { rows: r, label: l })}</label>`).join('')
       + ('athar mazeed'.includes(it.kind) ? `<label class="check"><input type="checkbox" id="mushaf" data-c="cards" data-i="${esc(it.id)}" data-k="mushaf">الآية بخط المصحف (أدق مع علامات الوقف)</label>` : '')
@@ -243,13 +256,13 @@ async function pack(list, name) {
 
 // ---------- النشر ----------
 const plain = t => (t || '').replace(/\*/g, '');
-const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kind === 'cover' ? [d.topic, `${d.sadr || ''}\n${d.ajz || ''}`, d.poet].filter(Boolean).join('\n\n') : it.kind === 'essay' ? plain(d.text) : [K.name, ...K.fields.map(([k]) => k === 'pen' && d.pen ? `بقلم: ${d.pen}` : d[k])].filter(Boolean).map(plain).join('\n\n'); };
+const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kind === 'cover' ? [d.topic, opener(d), d.poet].filter(Boolean).join('\n\n') : it.kind === 'essay' ? plain(d.text) : [K.name, ...K.fields.map(([k]) => k === 'pen' && d.pen ? `بقلم: ${d.pen}` : d[k])].filter(Boolean).map(plain).join('\n\n'); };
 function article(only) {
-  const i = issue(); let l = sheets().filter(s => s.text && (!only || s.id === only));
+  const i = issue(), o = opener(i); let l = sheets().filter(s => s.text && (!only || s.id === only));
   if (i.swap) l = l.reverse();
   return {
-    html: `<div dir="rtl">${i.sadr || i.ajz ? `<blockquote dir="rtl"><p>${esc(i.sadr)}<br>${esc(i.ajz)}</p>${i.poet ? `<p>${esc(i.poet)}</p>` : ''}</blockquote>` : ''}${l.map(s => `${only ? '' : `<h2 dir="rtl">${esc(penOf(s.by) || '')}</h2>`}${richClean(htmlOf(s), { out: true })}`).join('<hr>')}</div>`,
-    text: [[i.sadr, i.ajz, i.poet].filter(Boolean).join('\n'), ...l.map(s => (only ? '' : (penOf(s.by) || '') + '\n\n') + plain(s.text))].filter(Boolean).join('\n\n'),
+    html: `<div dir="rtl">${o ? `<blockquote dir="rtl"><p>${esc(o).replace(/\n/g, '<br>')}</p>${i.poet ? `<p>${esc(i.poet)}</p>` : ''}</blockquote>` : ''}${l.map(s => `${only ? '' : `<h2 dir="rtl">${esc(penOf(s.by) || '')}</h2>`}${richClean(htmlOf(s), { out: true })}`).join('<hr>')}</div>`,
+    text: [[o, o && i.poet].filter(Boolean).join('\n'), ...l.map(s => (only ? '' : (penOf(s.by) || '') + '\n\n') + plain(s.text))].filter(Boolean).join('\n\n'),
   };
 }
 function publishView() {
@@ -258,7 +271,7 @@ function publishView() {
   return `<div class="wrap"><h2 class="sec">وش نزل ووين</h2>
   <table><thead><tr><th scope="col">الفقرة</th>${PLAT.map(p => `<th scope="col">${p[1]}</th>`).join('')}</tr></thead><tbody>
   ${rows.map(([k, n]) => `<tr><th scope="row">${n}</th>${PLAT.map(([p, pn]) => { const on = pub[`${k}_${p}`]; return `<td><button data-act="pub" data-id="${k}_${p}" aria-pressed="${!!on}" aria-label="${n} على ${pn}">${on ? 'نزل ' + esc(nice(on)) : 'لسا'}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table>
-  <div class="pubs"><section><h3>كتابة وسبستاك</h3><p>انسخي العنوان ثم المقال، والصقيهما في المحرر. البيت والأسماء والتنسيق تنتقل معه، وبعض المنصات تشيل الألوان.</p>
+  <div class="pubs"><section><h3>كتابة وسبستاك</h3><p>انسخي العنوان ثم المقال، والصقيهما في المحرر. البداية والأسماء والتنسيق تنتقل معه، وبعض المنصات تشيل الألوان.</p>${allSheets().some(s => !shown(s)) ? '<p class="tag">نص صديقتك مو ضمن المقال لأنه لسا مخفي في صفحة الكتابة.</p>' : ''}
     <div class="row"><button data-act="copyTitle">انسخي العنوان</button><button class="main" data-act="copyArticle" ${l.length ? '' : 'disabled'}>انسخي المقال كامل</button>
     ${l.length > 1 ? l.map(s => `<button data-act="copyArticle" data-id="${esc(s.id)}">نص ${esc(penOf(s.by) || 'أنتِ')} فقط</button>`).join('') + `<button class="quiet" data-act="swap">بدّلي الترتيب: ${esc(penOf((i.swap ? l[l.length - 1] : l[0]).by) || 'أنتِ')} أولًا</button>` : ''}</div></section>
   <section><h3>انستغرام</h3><p>كل صور العدد الجاهزة بكل الألوان في ملف واحد، بمقاس ${SIZES[size].name}.</p>
@@ -273,13 +286,13 @@ async function copy(text, html) {
   } catch { toast('المتصفح منع النسخ. حدّدي النص وانسخيه يدويًا.'); }
 }
 
-// ---------- بنك الأبيات ----------
+// ---------- بنك الأفكار ----------
 function ideasView() {
   const l = all('ideas').sort((a, b) => Object.values(b.love || {}).filter(Boolean).length - Object.values(a.love || {}).filter(Boolean).length || b.first - a.first);
-  return `<div class="wrap"><h2 class="sec">أبيات ومواضيع للأعداد الجاية</h2>
-  <form class="newidea" data-form="idea"><input id="iTopic" data-loose placeholder="الموضوع" aria-label="الموضوع"><input id="iSadr" data-loose placeholder="صدر البيت" aria-label="صدر البيت"><input id="iAjz" data-loose placeholder="عجز البيت" aria-label="عجز البيت"><input id="iPoet" data-loose placeholder="الشاعر" aria-label="الشاعر"><button class="main">أضيفي للبنك</button></form>
-  ${l.length ? '' : '<p>البنك فاضي. إذا مرّ عليك بيت يستاهل، حطّيه هنا وخلّي صديقتك تصوّت عليه.</p>'}
-  <div class="ideas">${l.map(i => { const v = Object.entries(i.love || {}).filter(e => e[1]).map(e => e[0]); return `<article class="idea">${i.topic ? `<h3>${esc(i.topic)}</h3>` : ''}${i.sadr ? `<p>${esc(i.sadr)}</p>` : ''}${i.ajz ? `<p>${esc(i.ajz)}</p>` : ''}<small>${esc([i.poet, `اقتراح ${penOf(i.by) || 'منك'}`].filter(Boolean).join('، '))}</small>
+  return `<div class="wrap"><h2 class="sec">أفكار للأعداد الجاية</h2>
+  <form class="newidea" data-form="idea"><input id="iTopic" data-loose placeholder="الموضوع" aria-label="الموضوع"><input id="iIdea" data-loose placeholder="فكرة أو سؤال أو اقتباس" aria-label="فكرة أو سؤال أو اقتباس"><input id="iSadr" data-loose placeholder="صدر البيت" aria-label="صدر البيت"><input id="iAjz" data-loose placeholder="عجز البيت" aria-label="عجز البيت"><input id="iPoet" data-loose placeholder="الشاعر أو المصدر" aria-label="الشاعر أو المصدر"><button class="main">أضيفي للبنك</button></form>
+  ${l.length ? '' : '<p>البنك فاضي. إذا مرّ عليك بيت أو موضوع يستاهل، حطّيه هنا وخلّي صديقتك تصوّت عليه. ما يلزم تعبّين كل الخانات.</p>'}
+  <div class="ideas">${l.map(i => { const v = Object.entries(i.love || {}).filter(e => e[1]).map(e => e[0]); return `<article class="idea">${i.topic ? `<h3>${esc(i.topic)}</h3>` : ''}${i.idea ? `<p class="say">${esc(i.idea)}</p>` : ''}${i.sadr ? `<p>${esc(i.sadr)}</p>` : ''}${i.ajz ? `<p>${esc(i.ajz)}</p>` : ''}<small>${esc([i.poet, `اقتراح ${penOf(i.by) || 'منك'}`].filter(Boolean).join('، '))}</small>
     <div class="row"><button data-act="love" data-id="${esc(i.id)}" aria-pressed="${v.includes(uid)}">أعجبني${v.length ? ' ' + ar(v.length) : ''}</button><button data-act="use" data-id="${esc(i.id)}">ابدئي به عددًا</button><button data-act="ideaDel" data-id="${esc(i.id)}">حذف</button></div></article>`; }).join('')}</div></div>`;
 }
 
@@ -308,7 +321,14 @@ const drop = (c, id, msg) => { edit(c, id, { gone: true }); draw(true); toast(ms
 
 const ACT = {
   new: () => newIssue(),
-  done: () => edit('sheets', mine(), { done: !get('sheets', mine())?.done }),
+  done() {
+    const s = get('sheets', mine());
+    if (s?.done) { edit('sheets', mine(), { done: false }); return toast('رجع مسودة، وما عاد يظهر لصديقتك'); }
+    if (!s?.text?.trim()) return toast('اكتبي نصّك أول');
+    edit('sheets', mine(), { done: true }); toast('انتهى نصّك، وصار يظهر لصديقتك', () => { edit('sheets', mine(), { done: false }); draw(); });
+  },
+  peek() { ls.set('peek:' + cur, '1'); },
+  start: k => edit('issues', cur, { kind: k }),
   copySheet(id) { const s = get('sheets', id); if (!s?.text) return toast('الورقة فاضية'); return copy(richPlain(htmlOf(s)), richClean(htmlOf(s), { out: true })); },
   img(id) { pick = id; if (!get('sheets', id)?.text) return toast('الورقة فاضية'); location.hash = 'images'; },
   quote() { const s = getSelection(), t = s.toString().trim(); if (!t || !s.anchorNode?.parentElement?.closest('div.page[data-sheet]')) return toast('حدّدي جملة من نصّها أول'); quote = t.slice(0, 300); draw(true); $('#noteText').focus(); },
@@ -317,10 +337,10 @@ const ACT = {
   noteDel: id => drop('notes', id, 'انحذفت الملاحظة'),
   delIssue: () => drop('issues', cur, 'انحذف العدد'),
   delCard: id => drop('cards', id, 'انحذفت الشذرة'),
-  ideaDel: id => drop('ideas', id, 'انحذف البيت'),
+  ideaDel: id => drop('ideas', id, 'انحذفت الفكرة'),
   extra(t) { const id = `${cur}~${t}~${rid()}`; edit('cards', id, {}); pick = id; },
   love: id => edit('ideas', id, { love: { ...get('ideas', id).love, [uid]: !get('ideas', id).love?.[uid] } }),
-  use(id) { const i = get('ideas', id); newIssue({ topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
+  use(id) { const i = get('ideas', id); newIssue({ kind: i.sadr || i.ajz ? 'bayt' : 'topic', idea: i.idea || '', topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
   pub(k) { const p = issue().pub || {}; edit('issues', cur, { pub: { ...p, [k]: p[k] ? '' : today() } }); },
   swap: () => edit('issues', cur, { swap: !issue().swap }),
   copyTitle: () => copy(issue().topic || ''),
@@ -349,8 +369,8 @@ document.addEventListener('submit', e => {
     const t = $('#noteText').value.trim(); if (!t) return;
     $('#noteText').value = ''; edit('notes', rid(), { issue: cur, by: uid, text: t, quote, first: Date.now() }); quote = '';
   } else {
-    const d = { topic: $('#iTopic').value.trim(), sadr: $('#iSadr').value.trim(), ajz: $('#iAjz').value.trim(), poet: $('#iPoet').value.trim() };
-    if (!d.topic && !d.sadr) return toast('اكتبي الموضوع أو البيت');
+    const d = { topic: $('#iTopic').value.trim(), idea: $('#iIdea').value.trim(), sadr: $('#iSadr').value.trim(), ajz: $('#iAjz').value.trim(), poet: $('#iPoet').value.trim() };
+    if (!d.topic && !d.idea && !d.sadr && !d.ajz) return toast('اكتبي موضوعًا أو فكرة أو بيتًا');
     e.target.reset(); edit('ideas', rid(), { ...d, by: uid, first: Date.now(), love: { [uid]: true } });
   }
   draw(true);

@@ -55,10 +55,14 @@ main{padding-bottom:70px}
 .verse svg{position:absolute;inset:auto 0 0;width:100%;height:46%;fill:#682225}
 .verse img{position:absolute;left:18px;bottom:8px;height:78%;opacity:.95;filter:invert(88%) sepia(14%) saturate(480%) hue-rotate(5deg)}
 .verse>div{position:relative;max-width:980px;margin-inline-end:clamp(0px,14vw,150px)}
-.verse input{background:none;border:0;border-bottom:1px solid transparent;border-radius:0;padding:4px 0;color:inherit}
-.verse input:hover,.verse input:focus{border-bottom-color:#a77f73;outline:0}
+.verse :is(input,textarea){background:none;border:0;border-bottom:1px solid transparent;border-radius:0;padding:4px 0;color:inherit}
+.verse :is(input,textarea):is(:hover,:focus){border-bottom-color:#a77f73;outline:0}
 .verse ::placeholder{color:var(--sand);opacity:.5}
 .verse .topic{font:400 clamp(32px,4.4vw,50px)/1.3 Hail,Amiri,serif}
+.starts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.starts button{min-height:40px;background:#722029;color:inherit;padding:4px 14px}.starts button[aria-pressed=true]{background:var(--sand);color:var(--wine)}
+.verse .startText{font:400 clamp(21px,2.3vw,28px)/1.5 Hail,Amiri,serif;margin-top:8px;resize:none;field-sizing:content}
+.state{margin:0;padding:8px 18px;color:var(--mute);font-size:16px;border-bottom:1px solid var(--line)}
+.veil{min-height:220px;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;color:var(--mute)}.veil p{margin:0;max-width:34ch}
 .bayt{display:grid;grid-template-columns:1fr 1fr;gap:4px 34px;margin-top:8px}
 .bayt input{font:400 clamp(21px,2.3vw,28px)/1.5 Hail,Amiri,serif}
 .meta{display:flex;gap:18px;margin-top:6px;flex-wrap:wrap}
@@ -126,7 +130,7 @@ td button[aria-pressed=true]{background:var(--red);color:var(--on)}
 
 .ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:24px}
 .idea{background:var(--wine);color:var(--sand);padding:20px;border-radius:4px;display:flex;flex-direction:column;gap:8px}
-.idea h3{font-size:28px}.idea p{margin:0;font:400 21px/1.6 Hail,Amiri,serif;overflow-wrap:anywhere}.idea p+p{text-align:end}
+.idea h3{font-size:28px}.idea p{margin:0;font:400 21px/1.6 Hail,Amiri,serif;overflow-wrap:anywhere}.idea p:not(.say)+p{text-align:end}
 .idea small{color:#d9c8a6;font-size:16px}.idea .row{margin-top:auto}
 .idea button{background:var(--wine2);color:inherit}.idea button[aria-pressed=true]{background:var(--sand);color:var(--wine)}
 .newidea{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}

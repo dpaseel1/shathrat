@@ -217,7 +217,7 @@ function compose(spec, theme, sizeKey, zoom = 1) {
   });
 }
 
-// القوالب: الفقرات الأربع + غلاف البيت + نص العدد
+// القوالب: الفقرات الأربع + غلاف العدد + نص العدد
 const KINDS = {
   athar: { name: 'أثر', hint: 'آية أو حديث وشرحه', themes: ['dark', 'light'],
     fields: [['intro', 'التمهيد', 'في قول الله:'], ['quote', 'الآية أو الحديث', 'اكتبي الآية أو الحديث هنا', 2], ['body', 'الشرح', 'اكتبي الشرح أو التفسير', 6], ['source', 'المصدر', 'تفسير السعدي، سورة البقرة']],
@@ -238,9 +238,9 @@ const KINDS = {
     spec: d => ({ title: 'مَزيدْ يوم الجُمعة', diamonds: true, blocks: [
       { text: d.quote, size: d.mushaf ? 54 : 60, face: d.mushaf ? MUSHAF : null, lh: d.mushaf ? 2 : 1.36 },
       { text: d.body, size: 45, gap: 30, lh: 1.4 }, { text: d.dua, size: 37, gap: 46, sub: true }] }) },
-  cover: { name: 'غلاف البيت', themes: ['dark', 'light'],
+  cover: { name: 'غلاف العدد', themes: ['dark', 'light'],
     spec: d => ({ title: d.topic, titleSize: 128, diamonds: true, watermark: true, blocks: [
-      { text: d.sadr, size: 62, align: 'right', gap: 0 }, { text: d.ajz, size: 62, align: 'left', gap: 14 },
+      ...(d.kind && d.kind !== 'bayt' ? [{ text: d.idea, size: 58, lh: 1.45 }] : [{ text: d.sadr, size: 62, align: 'right', gap: 0 }, { text: d.ajz, size: 62, align: 'left', gap: 14 }]),
       { text: d.poet, size: 38, sub: true, gap: 60 }] }) },
   essay: { name: 'نص', themes: ['dark', 'light'],
     spec: d => ({ title: d.title || d.topic, titleSize: 92, sub: d.pen && `بقلم: ${d.pen}`, blocks: [

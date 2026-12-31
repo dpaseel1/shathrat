@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%235b0e14'/%3E%3Cpath d='M16 6l5 5-5 5-5-5zM10 15l5 5-5 5-5-5zM22 15l5 5-5 5-5-5z' fill='%23e5dbc0'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri&family=Amiri+Quran&display=swap">
-<script>try { const t = localStorage.getItem('shadharat:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
+<script src="/theme.js"></script>
 <style>
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 :root{color-scheme:light dark;--wine:#5b0e14;--sand:#e5dbc0;--bg:light-dark(#fffbd6,#260608);--paper:light-dark(#fffef3,#360a0f);--soft:light-dark(#f5e6c6,#4a1319);--line:light-dark(#dcc39f,#6d3434);--ink:light-dark(#3d090d,#efe6cf);--mute:light-dark(#7c4a45,#c9ab93);--red:light-dark(#8b0a1a,#f0cfcb);--on:light-dark(#fffbd6,#3d090d)}
@@ -60,10 +60,9 @@ header>button{display:inline-flex;align-items:center;gap:8px}
 <section class="ask" id="suggest"><div class="in"><h2>وش ودّكم نكتب عنه؟</h2><p>موضوع، سؤال، بيت شعر، أو كتاب يستاهل. اقتراحكم يوصل لكاتبتَي النشرة فقط، وما يظهر لغيرهما.</p>
 <form id="askForm"><label>اقتراحكم<textarea id="askText" rows="4" minlength="3" maxlength="600" required></textarea></label><label>الاسم (اختياري)<input id="askName" maxlength="60" autocomplete="off"></label><label class="trap" aria-hidden="true">الموقع<input id="askSite" tabindex="-1" autocomplete="off"></label><button class="btn go">إرسال الاقتراح</button><p role="status" id="askSay"></p></form></div></section>
 <footer><div class="in"><span>شَذرات المِحبرة</span><nav id="links" aria-label="حساباتنا"></nav></div></footer>
-<script src="/theme.js"></script>
 <script src="/config.js"></script>
 <script src="/rich.js"></script>
 <script src="/blog.js"></script>
-<script src="/assets.js" async onload="dress()"></script>
+<script src="/assets.js" async id="art"></script>
 </body>
 </html>

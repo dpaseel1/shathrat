@@ -4,7 +4,7 @@ const TYPES = ['essay', 'issue']; // المقالات فقط، وبطاقات ا
 const el = document.getElementById('main'), esc = richEsc;
 const ROOT = `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents`, KEY = '?key=' + FIREBASE.apiKey;
 // الخط والريشة ملفهم كبير، فيتحمّل بالتوازي وما يأخّر المقالات
-window.dress = () => { document.getElementById('quill').src = window.QUILL; new FontFace('Hail', `url(${window.HAIL})`).load().then(f => document.fonts.add(f)).catch(() => {}); };
+const dress = () => { document.getElementById('quill').src = window.QUILL; new FontFace('Hail', `url(${window.HAIL})`).load().then(f => document.fonts.add(f)).catch(() => {}); };
 
 const val = v => 'arrayValue' in v ? (v.arrayValue.values || []).map(val) : 'integerValue' in v ? +v.integerValue : Object.values(v)[0];
 const flat = d => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, val(v)])) });
@@ -74,6 +74,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="/blog"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
   e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); show(true);
 });
+if (window.HAIL) dress(); else document.addEventListener('load', e => { if (e.target.id === 'art') dress(); }, true);
 // روابط الحسابات
 const L = window.LINKS || {};
 document.getElementById('links').innerHTML = [['kitabh', 'النشرة على كتابة'], ['substack', 'سبستاك'], ['instagram', 'انستغرام']].filter(([k]) => /^https:\/\//.test(L[k] || '')).map(([k, n]) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n}</a>`).join('');
@@ -87,13 +88,14 @@ document.getElementById('askForm').addEventListener('submit', async e => {
   if (Date.now() - last < 20000) { say.textContent = 'وصلنا اقتراحكم قبل لحظات. انتظروا شوي وأرسلوا الثاني.'; return; }
   if (document.getElementById('askSite').value) { say.textContent = 'وصل اقتراحكم، شكرًا لكم.'; return; }
   b.disabled = true; say.textContent = 'نرسله…';
-  const id = [...crypto.getRandomValues(new Uint8Array(10))].map(x => x.toString(36).padStart(2, '0')).join('');
   try {
-    const r = await fetch(ROOT + ':commit' + KEY, { method: 'POST', body: JSON.stringify({ writes: [{ update: { name: `projects/${FIREBASE.projectId}/databases/(default)/documents/suggest/${id}`, fields: { text: { stringValue: text }, name: { stringValue: n.value.trim().slice(0, 60) } } }, updateTransforms: [{ fieldPath: 'sent', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) });
+    // لكل يوم ١٠٠ خانة فقط، والقاعدة نفسها ترفض الزيادة، فما يقدر أحد يغرق الموقع
+    let r; const d = new Date(), day = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()].join('-'), first = Math.floor(Math.random() * 100);
+    for (let k = 0; k < 8 && !r?.ok; k++) { const id = `${day}-${(first + k * 37) % 100}`; r = await fetch(ROOT + ':commit' + KEY, { method: 'POST', body: JSON.stringify({ writes: [{ update: { name: `projects/${FIREBASE.projectId}/databases/(default)/documents/suggest/${id}`, fields: { text: { stringValue: text }, name: { stringValue: n.value.trim().slice(0, 60) } } }, updateTransforms: [{ fieldPath: 'sent', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) }); if (![200, 403, 409].includes(r.status)) break; }
     if (!r.ok) throw r.status;
     try { localStorage.setItem('shadharat:asked', Date.now()); } catch {}
     t.value = ''; say.textContent = 'وصل اقتراحكم، شكرًا لكم.';
-  } catch { say.textContent = 'ما وصل الاقتراح. تأكدوا من الاتصال وجرّبوا مرة ثانية، وكلامكم باقي مكانه.'; }
+  } catch { say.textContent = 'ما وصل الاقتراح. تأكدوا من الاتصال وجرّبوا بعد شوي، وكلامكم باقي مكانه.'; }
   b.disabled = false;
 });
 addEventListener('popstate', () => show());

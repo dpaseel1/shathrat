@@ -8,7 +8,10 @@ service cloud.firestore {
     match /shots/{id} { allow read: if resource.data.pub == true; }
     // اقتراحات القراء: أي أحد يرسل، وما يقراها إلا الكاتبتان
     match /suggest/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['text', 'name', 'sent'])
+      // رقم الوثيقة: التاريخ وخانة من ٠ إلى ٩٩، يعني ١٠٠ اقتراح في اليوم كحد أقصى
+      allow create: if id.matches('[0-9]+-[0-9]+-[0-9]+-([0-9]|[1-9][0-9])')
+        && id.split('-')[0] == string(request.time.year()) && id.split('-')[1] == string(request.time.month()) && id.split('-')[2] == string(request.time.day())
+        && request.resource.data.keys().hasOnly(['text', 'name', 'sent'])
         && request.resource.data.text is string && request.resource.data.text.size() >= 3 && request.resource.data.text.size() <= 600
         && request.resource.data.name is string && request.resource.data.name.size() <= 60
         && request.resource.data.sent == request.time;

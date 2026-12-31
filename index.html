@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%235b0e14'/%3E%3Cpath d='M16 6l5 5-5 5-5-5zM10 15l5 5-5 5-5-5zM22 15l5 5-5 5-5-5z' fill='%23e5dbc0'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri&family=Amiri+Quran&display=swap">
-<script>try { const t = localStorage.getItem('shadharat:theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
+<script src="theme.js"></script>
 <style>
 :root{color-scheme:light dark;--wine:#5b0e14;--wine2:#722029;--sand:#e5dbc0;--bg:light-dark(#fffbd6,#260608);--paper:light-dark(#fffef3,#360a0f);--soft:light-dark(#f5e6c6,#4a1319);--line:light-dark(#dcc39f,#6d3434);--ink:light-dark(#3d090d,#efe6cf);--mute:light-dark(#7c4a45,#c9ab93);--red:light-dark(#8b0a1a,#f0cfcb);--on:light-dark(#fffbd6,#3d090d);--pink:#f0cfcb}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -196,9 +196,8 @@ body.wide .app{grid-template-columns:minmax(0,1fr)}body.wide aside{display:none}
 <div id="toast" role="status" hidden><span></span><button hidden>تراجع</button></div>
 <div id="selbar" role="toolbar" aria-label="على الكلام المحدد" hidden><button type="button" data-act="remNote">تعليق</button><button type="button" data-act="remEdit">اقتراح تعديل</button></div>
 <dialog id="remark" aria-labelledby="remTitle"><form><div class="row"><h2 id="remTitle"></h2><button type="button" data-act="remClose">إلغاء</button></div><q></q><label data-to>يصير كذا<textarea id="remTo" rows="2"></textarea><small class="tag">إذا فضّيتيه يصير اقتراح حذف.</small></label><textarea id="remText" rows="3" aria-label="التعليق"></textarea><button class="main">أرسليه لصديقتك</button></form></dialog>
-<dialog id="spell" aria-label="التدقيق الإملائي"><div class="row"><h2>التدقيق الإملائي</h2><button type="button" onclick="this.closest('dialog').close()">إغلاق</button></div><p role="status"></p><button type="button" class="main" data-go-spell hidden>موافقة، دقّقي النص</button><ul></ul></dialog>
+<dialog id="spell" aria-label="التدقيق الإملائي"><div class="row"><h2>التدقيق الإملائي</h2><button type="button" data-shut>إغلاق</button></div><p role="status"></p><button type="button" class="main" data-go-spell hidden>موافقة، دقّقي النص</button><ul></ul></dialog>
 <dialog id="shot"><img alt="الصورة الجاهزة للحفظ"><p>اضغطي مطوّلًا على الصورة، أو بالزر الأيمن، ثم احفظيها.</p><button>إغلاق</button></dialog>
-<script src="theme.js"></script>
 <script src="assets.js"></script>
 <script src="cards.js"></script>
 <script src="rich.js"></script>

@@ -123,10 +123,12 @@ const richBar = () => `<div class="fmt" role="toolbar" aria-label="تنسيق ا
   ${RB('bold', 'غامق', '<b>غ</b>')}${RB('italic', 'مائل', '<i>م</i>')}${RB('underline', 'تحته خط', '<u>ت</u>')}${RB('strikeThrough', 'مشطوب', '<s>ش</s>')}
   ${RM('ink', 'لون الخط', '<span class="a">أ</span> ▾', INKS.map(([c, n]) => `<button type="button" class="sw" data-rt="foreColor:${c}" title="${n}" aria-label="لون ${n}" style="background:${c}"></button>`).join('') + RB('foreColor:', 'لون تلقائي', 'بدون لون') + '<label>لون ثاني<input type="color" data-pickink value="#c2413f"></label>')}
   ${RM('mark', 'تظليل', '<span class="m">أ</span> ▾', MARKS.map(([c, n]) => `<button type="button" class="sw" data-rt="backColor:${c}" title="${n}" aria-label="تظليل ${n}" style="background:${c}"></button>`).join('') + RB('backColor:', 'بدون تظليل', 'بدون تظليل'))}
+  ${RM('link', 'رابط (Ctrl+K)', ico('M8.500 11.500a3.500 3.500 0 0 0 5 0l3-3a3.500 3.500 0 0 0-5-5l-1 1M11.500 8.500a3.500 3.500 0 0 0-5 0l-3 3a3.500 3.500 0 0 0 5 5l1-1'), '<label>الكلمة<input data-lktext placeholder="النص اللي يظهر" autocomplete="off"></label><label>الرابط<input data-lkurl dir="ltr" inputmode="url" placeholder="https://" autocomplete="off"></label><button type="button" class="main" data-lk="set">حفظ الرابط</button><button type="button" data-lk="open">افتحي الرابط</button><button type="button" data-lk="cut">إزالة الرابط</button>')}
   ${RB('insertUnorderedList', 'قائمة نقطية', ico('M3 5h10M3 10h10M3 15h10M17 5h.01M17 10h.01M17 15h.01'))}${RB('insertOrderedList', 'قائمة مرقّمة', ico('M3 5h9M3 10h9M3 15h9M17 3v4M16 9h2l-2 3h2M16 14h2v3h-2'))}
   ${RB('indent', 'زيادة الإزاحة', ico('M3 4h14M3 9h8M3 14h8M17 8l-3 3.500l3 3.500'))}${RB('outdent', 'تقليل الإزاحة', ico('M3 4h14M3 9h8M3 14h8M14 8l3 3.500l-3 3.500'))}
   ${RB('justifyRight', 'محاذاة لليمين', ico('M3 4h14M8 8h9M3 12h14M8 16h9'))}${RB('justifyCenter', 'توسيط', ico('M3 4h14M6 8h8M3 12h14M6 16h8'))}${RB('justifyLeft', 'محاذاة لليسار', ico('M3 4h14M3 8h9M3 12h14M3 16h9'))}${RB('justifyFull', 'ضبط الطرفين', ico('M3 4h14M3 8h14M3 12h14M3 16h14'))}
-  ${RM('more', 'المزيد', '⋯', RB('superscript', 'مرتفع', 'نص مرتفع') + RB('subscript', 'منخفض', 'نص منخفض') + RB('link', 'رابط', 'رابط') + RB('removeFormat', 'مسح التنسيق', 'مسح التنسيق'))}
+  ${RM('more', 'المزيد', '⋯', RB('superscript', 'مرتفع', 'نص مرتفع') + RB('subscript', 'منخفض', 'نص منخفض') + RB('removeFormat', 'مسح التنسيق', 'مسح التنسيق'))}
+  ${RM('mujam', 'بحث في المعجم', 'معجم', '<label>الكلمة<input data-word placeholder="اكتبي كلمة" autocomplete="off"></label><button type="button" class="main" data-look="siwar">معاجم سِوار</button><button type="button" data-look="almaany">معجم المعاني</button>')}<button type="button" data-spell title="تدقيق إملائي">إملاء</button>
   ${RB('undo', 'تراجع', ico('M13 5l4 4l-4 4M17 9H8a4 4 0 0 0 0 8h2'))}${RB('redo', 'إعادة', ico('M7 5L3 9l4 4M3 9h9a4 4 0 0 1 0 8h-2'))}
 </div>`;
 
@@ -148,10 +150,6 @@ function richRun(cmd) {
     if (!v) ed.querySelectorAll('font[color="#010203"]').forEach(e => e.removeAttribute('color'));
   } else if (c === 'backColor') {
     X('styleWithCSS', true); X('backColor', v || 'transparent'); X('styleWithCSS', false);
-  } else if (c === 'link') {
-    if (s.isCollapsed) return 'حدّدي الكلمة أول';
-    const u = prompt('الصقي الرابط'); if (!u) return;
-    X('createLink', /^(https?:|mailto:)/i.test(u.trim()) ? u.trim() : 'https://' + u.trim());
   } else X(c, v);
   ed.dispatchEvent(new Event('input', { bubbles: true })); richState();
 }
@@ -163,17 +161,58 @@ function richState() {
     document.querySelector(`.fmt [data-rt=${c}]`)?.setAttribute('aria-pressed', on);
   }
 }
+// الرابط والمعجم يبدون بالكلمة المحددة، أو الرابط اللي المؤشر داخله
+const linkAt = () => { const n = getSelection().anchorNode, e = n?.nodeType === 1 ? n : n?.parentElement; return e?.closest('[data-rich] a'); };
+let lkNow = null;
+function fillMenu(id, d) {
+  const ed = richEd(), t = ed?.contains(getSelection().anchorNode) ? getSelection().toString().trim() : '';
+  if (id === 'link') {
+    lkNow = linkAt() || null;
+    d.querySelector('[data-lktext]').value = lkNow ? lkNow.textContent : t.slice(0, 200);
+    d.querySelector('[data-lkurl]').value = lkNow?.getAttribute('href') || '';
+    d.querySelectorAll('[data-lk=open],[data-lk=cut]').forEach(b => { b.hidden = !lkNow; });
+    setTimeout(() => d.querySelector('[data-lkurl]').focus());
+  }
+  if (id === 'mujam') { const i = d.querySelector('[data-word]'); i.value = t.split(/\s+/).slice(0, 2).join(' ').replace(/[^\p{L}\p{M} ]/gu, ''); if (!i.value) setTimeout(() => i.focus()); }
+}
+function fixUrl(u) {
+  u = u.trim(); if (!u) return '';
+  if (/^[^\s@/]+@[^\s@/]+\.[a-z]+$/i.test(u)) return 'mailto:' + u;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(u) || /^[\w.-]+:\d+/.test(u)) u = 'https://' + u;
+  try { const p = new URL(u); return /^(https?|mailto):$/.test(p.protocol) && (p.protocol === 'mailto:' || p.hostname.includes('.')) ? p.href : ''; } catch { return ''; }
+}
+function richLink(kind, box) {
+  const ed = richEd(), s = getSelection(), a = lkNow && ed.contains(lkNow) ? lkNow : null;
+  if (kind === 'open') { if (a) window.open(a.href, '_blank', 'noopener'); return; }
+  const u = fixUrl(box.querySelector('[data-lkurl]').value), t = box.querySelector('[data-lktext]').value.trim();
+  if (kind === 'set' && !u) return 'اكتبي رابطًا صحيحًا';
+  ed.focus({ preventScroll: true });
+  X('styleWithCSS', false);
+  if (a) { s.selectAllChildren(a); if (kind === 'cut') X('unlink'); else if (t && t !== a.textContent) X('insertHTML', `<a href="${richEsc(u)}">${richEsc(t)}</a>`); else X('createLink', u); }
+  else if (kind === 'set') {
+    if (richSel && ed.contains(richSel.a) && ed.contains(richSel.f)) s.setBaseAndExtent(richSel.a, richSel.ao, richSel.f, richSel.fo);
+    if (s.isCollapsed || t && t !== s.toString().trim()) X('insertHTML', `<a href="${richEsc(u)}">${richEsc(t || u.replace(/^https?:\/\//, ''))}</a>`); else X('createLink', u);
+  }
+  ed.dispatchEvent(new Event('input', { bubbles: true })); richMenus();
+}
+const LOOK = { siwar: w => `https://siwar.ksaa.gov.sa/result-page-public/${encodeURIComponent(w)}?searchType=lemma`, almaany: w => `https://www.almaany.com/ar/dict/ar-ar/${encodeURIComponent(w)}/` };
 const richMenus = keep => document.querySelectorAll('.fmt .drop').forEach(d => { if (d !== keep) { d.hidden = true; d.previousElementSibling.setAttribute('aria-expanded', false); } });
 document.addEventListener('selectionchange', richState);
 document.addEventListener('mousedown', e => { if (e.target.closest('.fmt') && !e.target.closest('label')) e.preventDefault(); });
 document.addEventListener('click', e => {
   const m = e.target.closest('[data-menu]');
-  if (m) { const d = m.nextElementSibling; richMenus(d); d.hidden = !d.hidden; m.setAttribute('aria-expanded', !d.hidden); if (!d.hidden) { d.style.translate = ''; const r = d.getBoundingClientRect(), w = document.documentElement.clientWidth; const dx = r.left < 8 ? 8 - r.left : r.right > w - 8 ? w - 8 - r.right : 0; if (dx) d.style.translate = dx + 'px 0'; } return; }
+  if (m) { const d = m.nextElementSibling; if (d.hidden) fillMenu(m.dataset.menu, d); richMenus(d); d.hidden = !d.hidden; m.setAttribute('aria-expanded', !d.hidden); if (!d.hidden) { d.style.translate = ''; const r = d.getBoundingClientRect(), z = m.closest('.fmt').getBoundingClientRect(); const dx = r.left < z.left ? z.left - r.left : r.right > z.right ? z.right - r.right : 0; if (dx) d.style.translate = dx + 'px 0'; } return; }
+  const box = e.target.closest('.drop'), lk = e.target.closest('[data-lk]'), lo = e.target.closest('[data-look]');
+  if (lk) { const err = richLink(lk.dataset.lk, box); if (err) { const i = box.querySelector('[data-lkurl]'); i.setCustomValidity(err); i.reportValidity(); i.oninput = () => i.setCustomValidity(''); } return; }
+  if (lo) { const i = box.querySelector('[data-word]'), w = i.value.trim(); if (!w) return i.focus(); window.open(LOOK[lo.dataset.look](w), 'mujam', 'popup,width=520,height=760'); return richMenus(); }
+  if (e.target.closest('[data-spell]')) { richMenus(); return spellRun(); }
   if (!e.target.closest('.drop label')) richMenus();
 });
 document.addEventListener('change', e => { if (e.target.matches?.('[data-pickink]')) { richRun('foreColor:' + e.target.value); richMenus(); } });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') richMenus();
+  if (e.key === 'Enter' && e.target.matches?.('[data-lkurl],[data-lktext],[data-word]')) { e.preventDefault(); e.target.closest('.drop').querySelector('.main').click(); }
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && e.target.closest?.('[data-rich]')) { e.preventDefault(); document.querySelector('[data-menu=link]').click(); }
   if (e.key === 'Tab' && e.target.closest?.('[data-rich]') && getSelection().anchorNode?.parentElement?.closest('li')) { e.preventDefault(); richRun(e.shiftKey ? 'outdent' : 'indent'); }
 });
 
@@ -210,3 +249,76 @@ document.addEventListener('paste', e => {
   } else if (t) X('insertText', t);
 });
 document.addEventListener('drop', e => { if (e.target.closest?.('[data-rich]') && e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+
+// ---------- التدقيق الإملائي (LanguageTool) ----------
+// النص ينرسل لخدمة خارجية فقط لما تضغط الكاتبة «إملاء» وتوافق.
+const spellSkip = () => { try { return new Set(JSON.parse(localStorage.getItem('shadharat:words') || '[]')); } catch { return new Set(); } };
+// أخطاء شائعة نعرف تصحيحها، نقدّمها على اقتراحات الخدمة
+const COMMON = { 'لاكن': ['لكن'], 'ولاكن': ['ولكن'], 'هاذا': ['هذا'], 'هاذه': ['هذه'], 'الي': ['إلى', 'اللي'], 'الى': ['إلى'], 'انت': ['أنت'], 'انا': ['أنا'], 'وانا': ['وأنا'], 'ان': ['أن', 'إن'], 'انشاءالله': ['إن شاء الله'], 'فية': ['فيه'], 'إنتي': ['أنتِ'], 'انتي': ['أنتِ'] };
+const soft = w => w.replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+function spellMap(ed) { // نص الورقة مع مكان كل حرف فيها
+  let t = ''; const at = [];
+  (function walk(n) {
+    for (const c of n.childNodes) {
+      if (c.nodeType === 3) { at.push([t.length, c]); t += c.data; continue; }
+      const blk = RBLOCK.has(c.tagName) || c.tagName === 'BR';
+      if (blk && t && !t.endsWith('\n')) t += '\n'; walk(c); if (blk && t && !t.endsWith('\n')) t += '\n';
+    }
+  })(ed);
+  return { t, find(o, end) { for (let i = at.length - 1; i >= 0; i--) if (end ? at[i][0] < o : at[i][0] <= o) return [at[i][1], Math.min(o - at[i][0], at[i][1].length)]; return null; } };
+}
+function spellCuts(t) { // الخدمة المجانية تاخذ أجزاء محدودة، فنقسّم عند نهاية سطر أو مسافة
+  const out = []; let i = 0;
+  while (i < t.length) { let e = Math.min(t.length, i + 6000); if (e < t.length) { const b = Math.max(t.lastIndexOf('\n', e), t.lastIndexOf(' ', e)); if (b > i) e = b + 1; } out.push([i, t.slice(i, e)]); i = e; }
+  return out;
+}
+async function spellRun() {
+  const ed = richEd(), d = document.getElementById('spell'), list = d.querySelector('ul'), say = d.querySelector('p'), go = d.querySelector('[data-go-spell]');
+  if (!ed) return;
+  list.replaceChildren(); go.hidden = true; d.show();
+  if (!ed.textContent.trim()) { say.textContent = 'الورقة فاضية.'; return; }
+  if (localStorage.getItem('shadharat:spell') !== '1') {
+    say.textContent = 'التدقيق يرسل نص ورقتك لخدمة LanguageTool المجانية خارج الموقع، وترجع الاقتراحات هنا. تبين نكمل؟';
+    go.hidden = false; go.onclick = () => { localStorage.setItem('shadharat:spell', '1'); spellRun(); }; return;
+  }
+  say.textContent = 'ندقّق النص…';
+  const { t } = spellMap(ed);
+  let hits = [];
+  const ask = async text => {
+    const got = [];
+    for (const [, part] of spellCuts(text)) {
+      const r = await fetch('https://api.languagetool.org/v2/check', { method: 'POST', body: new URLSearchParams({ text: part, language: 'ar' }) });
+      if (!r.ok) throw r.status;
+      got.push(...(await r.json()).matches.map(m => ({ w: part.slice(m.offset, m.offset + m.length), msg: m.shortMessage || m.message, fix: m.replacements.map(x => x.value) })));
+    }
+    return got;
+  };
+  try {
+    hits = await ask(t);
+    // أحيانًا يقترح نقل المسافة بين كلمتين بس، فنفحص كل كلمة منها لحالها
+    const flat = x => x.replace(/\s/g, ''), two = h => /\S\s+\S/.test(h.w) && h.fix.some(f => flat(f) === flat(h.w));
+    const again = [...new Set(hits.filter(two).flatMap(h => h.w.split(/\s+/)))];
+    hits = hits.filter(h => !two(h));
+    if (again.length) hits.push(...(await ask(again.join('\n\n'))).filter(h => !/\s/.test(h.w)));
+  } catch (e) { say.textContent = e === 429 ? 'الخدمة المجانية مشغولة، جرّبي بعد دقيقة.' : 'ما قدرنا نوصل لخدمة التدقيق. تأكدي من الإنترنت.'; return; }
+  const skip = spellSkip(), seen = new Set();
+  const rows = hits.filter(h => /[\u0600-\u06ff]/.test(h.w) && !/[a-z]/i.test(h.w) && !skip.has(h.w.trim()) && !seen.has(h.w) && seen.add(h.w));
+  const tell = () => { say.textContent = list.children.length ? 'اقتراحات تقبلينها أو تتجاهلينها. المدقق آلي، وممكن يغلط في العامية والأسماء.' : 'ما لقينا أخطاء واضحة.'; };
+  for (const h of rows) {
+    const rank = f => (soft(f) === soft(h.w) ? 0 : 2) + (/ه$/.test(h.w) && /ة$/.test(f) ? -1 : 0) + (/ا$/.test(h.w) && /أ$/.test(f) ? 1 : 0);
+    const li = document.createElement('li'), b = document.createElement('b'), box = document.createElement('span'); b.textContent = /^\s+[،.؛:؟!]$/.test(h.w) ? `مسافة زايدة قبل «${h.w.trim()}»` : h.w.trim(); b.title = h.msg; box.className = 'row';
+    const btn = (txt, f, cls) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = txt; x.className = cls || ''; x.onclick = f; box.append(x); };
+    [...new Set([...(COMMON[h.w] || []), ...h.fix])].map((f, i) => [COMMON[h.w]?.includes(f) ? -9 : rank(f), i, f]).sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 3).forEach(([, , f]) => btn(/^\s/.test(h.w) && !/\p{L}/u.test(h.w) ? 'شيليها' : f, () => { spellFix(h.w, f); li.remove(); tell(); }));
+    btn('تجاهل', () => { const s = spellSkip().add(h.w.trim()); localStorage.setItem('shadharat:words', JSON.stringify([...s])); li.remove(); tell(); }, 'quiet');
+    li.append(b, box); b.onclick = () => spellPick(h.w); list.append(li);
+  }
+  tell();
+}
+function spellPick(w, from = 0) { // كلمة كاملة، مو جزء من كلمة أطول
+  const ed = richEd(); if (!ed) return -1; const m = spellMap(ed), L = c => /[\p{L}\p{M}]/u.test(c || '');
+  let i = m.t.indexOf(w, from); while (i >= 0 && (L(w[0]) && L(m.t[i - 1]) || L(w[w.length - 1]) && L(m.t[i + w.length]))) i = m.t.indexOf(w, i + 1);
+  if (i < 0) return -1;
+  const a = m.find(i), b = m.find(i + w.length, true); ed.focus({ preventScroll: true }); getSelection().setBaseAndExtent(...a, ...b); a[0].parentElement.scrollIntoView({ block: 'nearest' });
+  return i;
+}
+function spellFix(w, f) { let i = spellPick(w); for (let n = 0; i >= 0 && n < 50; n++) { X('insertText', f); i = spellPick(w, i + f.length); } getSelection().collapseToEnd?.(); }

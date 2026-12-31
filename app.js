@@ -9,8 +9,9 @@ const count = t => (t || '').split(/\s+/).filter(Boolean).length;
 
 const COLLS = ['issues', 'sheets', 'cards', 'notes', 'ideas', 'people'];
 const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل من القاعدة
+S.archive = new Map(); // يتحمّل أول ما تنفتح صفحته، عشان الموقع يفتح بسرعة
 const pend = {};                                                // تعديلات ما انحفظت بعد
-const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار']];
+const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار'], ['archive', 'الأرشيف']];
 const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
 const PLAT = [['kitabh', 'كتابة'], ['substack', 'سبستاك'], ['insta', 'انستغرام']];
 let db, user, downloads, room, uid = 'me', names = {}, peers = [], loaded = false, readOnly = false;
@@ -95,6 +96,7 @@ function signature() {
     startOf(issue()), t === 'write' && [allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf]), sheets().map(s => s.id)],
     t === 'publish' && [allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
+    t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at])],
     t === 'ideas' && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
 }
 function draw(force) {
@@ -110,7 +112,7 @@ function rebuild() {
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}</button>`).join('');
   $('#list').innerHTML = list.map(i => `<button data-issue="${esc(i.id)}" aria-current="${i.id === cur}"><span class="h">${esc(i.topic || 'عدد بلا عنوان')}</span><small>${esc(nice(i.date))}</small></button>`).join('');
   if (!loaded) return;
-  main.innerHTML = tab() === 'ideas' ? ideasView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
+  main.innerHTML = tab() === 'archive' ? archiveView() : tab() === 'ideas' ? ideasView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
   const nu = main.querySelector('.page[data-rich]');
   if (ed && nu && ed.dataset.rich === nu.dataset.rich) { ed.contentEditable = nu.contentEditable; nu.replaceWith(ed); if (held) { ed.focus({ preventScroll: true }); if (at) getSelection().setBaseAndExtent(...at); } } // المحرر نفسه يبقى عشان المؤشر ما ينقز
   loose.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
@@ -136,6 +138,7 @@ function refresh() {
   main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة ${ar(Math.max(1, Math.round(n / 180)))} د` : ''; });
   presence();
   if (tab() === 'images' && cur) preview();
+  if (tab() === 'archive') { openArchive(); loadShots(); }
 }
 const htmlOf = s => s?.html ?? (s?.text ? richFrom(s.text) : '');
 const blank = e => e.classList.toggle('blank', !e.textContent && !e.querySelector('li,blockquote,h2,h3') && e.children.length < 2);
@@ -296,6 +299,66 @@ function ideasView() {
     <div class="row"><button data-act="love" data-id="${esc(i.id)}" aria-pressed="${v.includes(uid)}">أعجبني${v.length ? ' ' + ar(v.length) : ''}</button><button data-act="use" data-id="${esc(i.id)}">ابدئي به عددًا</button><button data-act="ideaDel" data-id="${esc(i.id)}">حذف</button></div></article>`; }).join('')}</div></div>`;
 }
 
+// ---------- الأرشيف ----------
+const ATYPES = { essay: 'مقال', issue: 'عدد', athar: 'أثر', jathwa: 'جِذوة', wamda: 'ومضة', mazeed: 'مَزيد الجُمعة' };
+let arcOn = '', reading = '', arcType = '', arcFind = '';
+function openArchive() {
+  if (arcOn || !db) return;
+  arcOn = 'wait';
+  db.collection('archive').onSnapshot(s => {
+    S.archive = new Map(s.docs.map(d => [d.id, d.data()]));
+    if (!s.metadata.fromCache || s.docs.length) arcOn = 'on';
+    if (tab() === 'archive') draw();
+  }, () => { arcOn = 'bad'; if (tab() === 'archive') draw(); });
+}
+// القديم المحفوظ + أعداد الموقع اللي انعلّم إنها نزلت
+const past = () => [...all('archive'), ...issues().filter(i => Object.values(i.pub || {}).some(Boolean)).map(i => ({ id: 'issue:' + i.id, type: 'issue', title: i.topic || 'عدد بلا عنوان', sub: opener(i), date: i.date, at: i.at }))]
+  .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.type === 'essay' ? -1 : 1));
+const bare = t => (t || '').replace(/<[^>]+>/g, ' ').replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+const fullDay = d => { if (!d) return ''; const [y, m, a] = d.split('-').map(Number); return new Date(y, m - 1, a).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); };
+const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : '';
+const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u || '') ? u : '';
+function archiveView() {
+  const a = reading && get('archive', reading);
+  if (a && !a.gone) return `<div class="wrap read"><div class="row"><button data-act="arcBack">رجوع للأرشيف</button></div>
+    <p class="tag">${esc(ATYPES[a.type] || '')}، ${esc(fullDay(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}</p><h1>${esc(a.title)}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}
+    <div class="row"><button data-act="arcCopy" data-id="${esc(a.id)}">انسخي النص بالتنسيق</button>${safeUrl(a.url) ? `<a class="btn" href="${safeUrl(a.url)}" target="_blank" rel="noopener">افتحيه في كتابة</a>` : ''}</div>
+    <div class="body">${richClean(a.html || '').replace(/⟦(\d+)⟧/g, (_, n) => `<img data-shot="${esc(a.id)}~${n}" alt="صورة من العدد">`)}</div>
+    ${a.pics?.length ? `<h2 class="sec">صور العدد</h2><div class="pics">${a.pics.map(n => `<figure><img data-shot="${esc(a.id)}~${+n}" alt="صورة العدد"><button data-act="arcSave" data-id="${esc(a.id)}~${+n}">حفظ الصورة</button></figure>`).join('')}</div>` : ''}
+    <div class="row margin"><button class="quiet" data-act="arcDel" data-id="${esc(a.id)}">حذف من الأرشيف</button></div></div>`;
+  const every = past(), q = bare(arcFind.trim()), l = every.filter(x => (!arcType || x.type === arcType) && (!q || bare([x.title, x.sub, x.pen, x.html].join(' ')).includes(q)));
+  const types = Object.keys(ATYPES).filter(t => every.some(x => x.type === t));
+  return `<div class="wrap"><h2 class="sec">أعداد شذرات السابقة</h2>
+    <div class="row"><input id="arcFind" type="search" data-loose placeholder="ابحثي في العناوين والنصوص" aria-label="بحث في الأرشيف" autocomplete="off"></div>
+    <div class="kinds arcKinds"><button data-act="arcType" data-id="" aria-pressed="${!arcType}">الكل <small>${ar(every.length)}</small></button>${types.map(t => `<button data-act="arcType" data-id="${t}" aria-pressed="${arcType === t}">${ATYPES[t]} <small>${ar(every.filter(x => x.type === t).length)}</small></button>`).join('')}</div>
+    ${arcOn === 'wait' ? '<p class="tag">نفتح الأرشيف…</p>' : arcOn === 'bad' ? '<p class="tag">ما قدرنا نفتح الأرشيف. حدّثي الصفحة.</p>' : l.length ? '' : `<p>${every.length ? 'ما لقينا شي بهذا البحث.' : 'الأرشيف فاضي. أضيفي أول عدد من تحت.'}</p>`}
+    <div class="shelf">${l.map(x => `<button class="past" data-act="arcOpen" data-id="${esc(x.id)}">${safeImg(x.thumb) ? `<img src="${safeImg(x.thumb)}" alt="" loading="lazy">` : `<span class="nopic">${esc(x.title)}</span>`}<span class="tag">${ATYPES[x.type] || ''}، ${esc(nice(x.date))}</span><b>${esc(x.title)}</b>${x.sub ? `<span class="tag two">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>
+    <details class="margin"><summary>إضافة عدد قديم</summary><form class="newidea" data-form="past"><input id="pTitle" data-loose placeholder="العنوان" aria-label="العنوان"><select id="pType" aria-label="النوع">${Object.entries(ATYPES).filter(([t]) => t !== 'issue').map(([t, n]) => `<option value="${t}">${n}</option>`).join('')}</select><input id="pDate" type="date" aria-label="التاريخ" value="${today()}"><input id="pUrl" data-loose placeholder="رابط المقال (اختياري)" aria-label="رابط المقال" dir="ltr"><textarea id="pText" data-loose rows="4" placeholder="النص (اختياري)" aria-label="النص"></textarea><label>الصور<input id="pPics" type="file" accept="image/*" multiple></label><button class="main">أضيفيه للأرشيف</button></form></details></div>`;
+}
+const shotCache = {};
+function loadShots() {
+  main.querySelectorAll('img[data-shot]:not([src])').forEach(async e => {
+    const id = e.dataset.shot; if (e.dataset.busy) return; e.dataset.busy = 1;
+    try { shotCache[id] ||= safeImg((await db.get('shots/' + id))?.src); } catch {}
+    if (shotCache[id]) e.src = shotCache[id]; else e.alt = 'ما تحمّلت الصورة';
+  });
+}
+async function shrink(file, max, q) {
+  const b = await createImageBitmap(file), k = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = b.width * k; c.height = b.height * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', q);
+}
+async function addPast() {
+  const title = $('#pTitle').value.trim(); if (!title) return toast('اكتبي العنوان');
+  const id = rid(), files = [...$('#pPics').files], text = $('#pText').value.trim(), pics = []; let thumb = '';
+  const d = { type: $('#pType').value, title, date: $('#pDate').value || today(), url: $('#pUrl').value.trim(), html: text ? richFrom(text) : '', by: uid, first: Date.now() };
+  sync('يُحفظ…');
+  try {
+    for (const [n, f] of files.entries()) { await db.doc(`shots/${id}~${n}`).set({ src: await shrink(f, 1080, .8) }); if (!n) thumb = await shrink(f, 420, .72); pics.push(n); }
+  } catch { return toast('ما قدرنا نحفظ الصورة. جرّبي صورة JPG أو PNG.'); }
+  edit('archive', id, { ...d, pics, thumb }); ['pTitle', 'pUrl', 'pText', 'pPics'].forEach(i => { $('#' + i).value = ''; }); draw(true); toast('انضاف للأرشيف');
+}
+
 // ---------- من موجودة الآن ----------
 let typing;
 function presence() {
@@ -339,6 +402,12 @@ const ACT = {
   delCard: id => drop('cards', id, 'انحذفت الشذرة'),
   ideaDel: id => drop('ideas', id, 'انحذفت الفكرة'),
   extra(t) { const id = `${cur}~${t}~${rid()}`; edit('cards', id, {}); pick = id; },
+  arcOpen(id) { if (id.startsWith('issue:')) { open(id.slice(6)); location.hash = 'write'; } else { reading = id; draw(true); scrollTo(0, 0); } },
+  arcBack() { reading = ''; draw(true); scrollTo(0, 0); },
+  arcType(t) { arcType = t; },
+  arcDel(id) { reading = ''; drop('archive', id, 'انحذف من الأرشيف'); },
+  arcCopy(id) { const h = (get('archive', id).html || '').replace(/⟦\d+⟧/g, ''); return copy(richPlain(h), richClean(h, { out: true })); },
+  async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
   love: id => edit('ideas', id, { love: { ...get('ideas', id).love, [uid]: !get('ideas', id).love?.[uid] } }),
   use(id) { const i = get('ideas', id); newIssue({ kind: i.sadr || i.ajz ? 'bayt' : 'topic', idea: i.idea || '', topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
   pub(k) { const p = issue().pub || {}; edit('issues', cur, { pub: { ...p, [k]: p[k] ? '' : today() } }); },
@@ -365,6 +434,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
+  if (e.target.dataset.form === 'past') return addPast();
   if (e.target.dataset.form === 'note') {
     const t = $('#noteText').value.trim(); if (!t) return;
     $('#noteText').value = ''; edit('notes', rid(), { issue: cur, by: uid, text: t, quote, first: Date.now() }); quote = '';
@@ -376,6 +446,7 @@ document.addEventListener('submit', e => {
   draw(true);
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'arcFind') { arcFind = e.target.value; return draw(); }
   const w = e.target.closest?.('[data-rich]');
   if (w) {
     const html = richClean(w.innerHTML); w.dataset.raw = html; blank(w);
@@ -388,7 +459,7 @@ document.addEventListener('input', e => {
   draw();
 });
 document.addEventListener('change', e => { if (e.target.id === 'size') { size = e.target.value; ls.set('size', size); draw(true); } });
-addEventListener('hashchange', () => { tell({ tab: tab() }); draw(true); scrollTo(0, 0); });
+addEventListener('hashchange', () => { reading = ''; tell({ tab: tab() }); draw(true); scrollTo(0, 0); });
 
 // ---------- التشغيل ----------
 async function boot(hot = {}) {

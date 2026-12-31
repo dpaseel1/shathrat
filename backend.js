@@ -44,6 +44,7 @@ function local() {
     downloads,
     user: { id: async () => 'me', can: async () => true, profiles: async () => ({}) },
     db: {
+      get: async p => readLocal()[p] || null,
       doc: p => ({ set: d => write(p, d), update: d => write(p, d) }),
       collection: c => ({ onSnapshot(next) {
         const go = () => next({ docs: Object.entries(readLocal()).filter(([k]) => k.startsWith(c + '/')).map(([k, v]) => ({ id: k.slice(c.length + 1), data: () => v })), metadata: { fromCache: false } });
@@ -99,6 +100,7 @@ async function shared() {
         return Object.fromEntries(ids.map(i => [i, { name: names[i] || '' }]));
       } },
       db: {
+        get: async p => (await F.getDoc(F.doc(fs, p))).data() || null,
         doc: p => ({ set: d => put(p, d), update: d => put(p, d) }),
         collection: c => ({ onSnapshot: (next, err) => F.onSnapshot(F.collection(fs, c), { includeMetadataChanges: true }, next, e => err?.({ code: 'revoked', message: e.message })) }),
       },

@@ -10,6 +10,7 @@ const count = t => (t || '').split(/\s+/).filter(Boolean).length;
 const COLLS = ['issues', 'sheets', 'cards', 'notes', 'ideas', 'people', 'remarks'];
 const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل من القاعدة
 S.archive = new Map(); // يتحمّل أول ما تنفتح صفحته، عشان الموقع يفتح بسرعة
+S.suggest = new Map(); // اقتراحات القراء من المدونة
 const pend = {};                                                // تعديلات ما انحفظت بعد
 const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار'], ['archive', 'الأرشيف']];
 const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
@@ -97,7 +98,7 @@ function signature() {
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf]), sheets().map(s => s.id)],
     t === 'publish' && [arcOn, get('archive', 'n' + cur)?.pub, allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
     t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at, a.pub])],
-    t === 'ideas' && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
+    readerAsks().length, t === 'ideas' && readerAsks().map(x => x.id), t === 'ideas' && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
 }
 function draw(force) {
   const n = signature();
@@ -109,7 +110,7 @@ function rebuild() {
   const ed = main.querySelector('.page[data-rich]'), sel = getSelection(), at = ed && ed.contains(sel.anchorNode) ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null, held = a === ed;
   const list = issues();
   if (loaded && !get('issues', cur)?.at || get('issues', cur)?.gone) cur = list[0]?.id || null;
-  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}</button>`).join('');
+  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}${k === 'ideas' && readerAsks().length ? ` <small class="dot">${ar(readerAsks().length)}</small>` : ''}</button>`).join('');
   $('#list').innerHTML = list.map(i => `<button data-issue="${esc(i.id)}" aria-current="${i.id === cur}"><span class="h">${esc(i.topic || 'عدد بلا عنوان')}</span><small>${esc(nice(i.date))}</small></button>`).join('');
   if (!loaded) return;
   document.body.classList.toggle('wide', tab() === 'write' && ls.get('wide') === '1');
@@ -137,7 +138,7 @@ function refresh() {
     if (e.dataset.raw !== t) { e.dataset.raw = t; e.innerHTML = t ? richClean(t) : 'ما كتبت شي بعد'; e.classList.toggle('empty', !t); }
   });
   main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة ${ar(Math.max(1, Math.round(n / 180)))} د` : ''; });
-  presence(); paint();
+  presence(); paint(); openSuggest();
   if (tab() === 'images' && cur) preview();
   if (tab() === 'archive' || tab() === 'publish') openArchive();
   if (tab() === 'archive') loadShots();
@@ -378,12 +379,24 @@ async function copy(text, html) {
 }
 
 // ---------- بنك الأفكار ----------
+let sugOn = false;
+function openSuggest() {
+  if (sugOn || !db || !loaded) return;
+  sugOn = true;
+  db.collection('suggest').onSnapshot(s => { S.suggest = new Map(s.docs.map(d => [d.id, d.data()])); draw(); }, () => { sugOn = false; });
+}
+const sentAt = x => x.sent?.seconds ? x.sent.seconds * 1000 : 0;
+const readerAsks = () => all('suggest').sort((a, b) => sentAt(b) - sentAt(a));
+function askedView() {
+  const l = readerAsks();
+  return `<section class="asked"><h2 class="sec">اقتراحات القرّاء${l.length ? ` <small>${ar(l.length)}</small>` : ''}</h2>${l.length ? `<div class="ideas">${l.map(x => `<article class="idea"><p class="say">${esc(x.text)}</p><small>${esc([x.name || 'بدون اسم', sentAt(x) && new Date(sentAt(x)).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })].filter(Boolean).join('، '))}</small><div class="row"><button class="main" data-act="askKeep" data-id="${esc(x.id)}">أضيفيه للبنك</button><button data-act="askDrop" data-id="${esc(x.id)}">حذف</button></div></article>`).join('')}</div>` : '<p>ما وصل شي جديد. اللي يكتبه الناس في مدونتكم يطلع لكم هنا.</p>'}</section>`;
+}
 function ideasView() {
   const l = all('ideas').sort((a, b) => Object.values(b.love || {}).filter(Boolean).length - Object.values(a.love || {}).filter(Boolean).length || b.first - a.first);
-  return `<div class="wrap"><h2 class="sec">أفكار للأعداد الجاية</h2>
+  return `<div class="wrap">${askedView()}<h2 class="sec">أفكار للأعداد الجاية</h2>
   <form class="newidea" data-form="idea"><input id="iTopic" data-loose placeholder="الموضوع" aria-label="الموضوع"><input id="iIdea" data-loose placeholder="فكرة أو سؤال أو اقتباس" aria-label="فكرة أو سؤال أو اقتباس"><input id="iSadr" data-loose placeholder="صدر البيت" aria-label="صدر البيت"><input id="iAjz" data-loose placeholder="عجز البيت" aria-label="عجز البيت"><input id="iPoet" data-loose placeholder="الشاعر أو المصدر" aria-label="الشاعر أو المصدر"><button class="main">أضيفي للبنك</button></form>
   ${l.length ? '' : '<p>البنك فاضي. إذا مرّ عليك بيت أو موضوع يستاهل، حطّيه هنا وخلّي صديقتك تصوّت عليه. ما يلزم تعبّين كل الخانات.</p>'}
-  <div class="ideas">${l.map(i => { const v = Object.entries(i.love || {}).filter(e => e[1]).map(e => e[0]); return `<article class="idea">${i.topic ? `<h3>${esc(i.topic)}</h3>` : ''}${i.idea ? `<p class="say">${esc(i.idea)}</p>` : ''}${i.sadr ? `<p>${esc(i.sadr)}</p>` : ''}${i.ajz ? `<p>${esc(i.ajz)}</p>` : ''}<small>${esc([i.poet, `اقتراح ${penOf(i.by) || 'منك'}`].filter(Boolean).join('، '))}</small>
+  <div class="ideas">${l.map(i => { const v = Object.entries(i.love || {}).filter(e => e[1]).map(e => e[0]); return `<article class="idea">${i.topic ? `<h3>${esc(i.topic)}</h3>` : ''}${i.idea ? `<p class="say">${esc(i.idea)}</p>` : ''}${i.sadr ? `<p>${esc(i.sadr)}</p>` : ''}${i.ajz ? `<p>${esc(i.ajz)}</p>` : ''}<small>${esc([i.poet, i.from ? `من القرّاء: ${i.from}` : `اقتراح ${penOf(i.by) || 'منك'}`].filter(Boolean).join('، '))}</small>
     <div class="row"><button data-act="love" data-id="${esc(i.id)}" aria-pressed="${v.includes(uid)}">أعجبني${v.length ? ' ' + ar(v.length) : ''}</button><button data-act="use" data-id="${esc(i.id)}">ابدئي به عددًا</button><button data-act="ideaDel" data-id="${esc(i.id)}">حذف</button></div></article>`; }).join('')}</div></div>`;
 }
 
@@ -537,6 +550,8 @@ const ACT = {
   async arcDel(id) { if (get('archive', id).pub && !await setPub(id, false)) return; reading = ''; drop('archive', id, 'انحذف من الأرشيف'); },
   arcCopy(id) { const h = (get('archive', id).html || '').replace(/⟦\d+⟧/g, ''); return copy(richPlain(h), richClean(h, { out: true })); },
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
+  askKeep(id) { const x = get('suggest', id); edit('ideas', rid(), { topic: '', idea: x.text, sadr: '', ajz: '', poet: '', from: x.name || 'بدون اسم', by: uid, first: Date.now(), love: {} }); edit('suggest', id, { gone: true }); draw(true); toast('انضاف للبنك'); },
+  askDrop: id => drop('suggest', id, 'انحذف الاقتراح'),
   love: id => edit('ideas', id, { love: { ...get('ideas', id).love, [uid]: !get('ideas', id).love?.[uid] } }),
   use(id) { const i = get('ideas', id); newIssue({ kind: i.sadr || i.ajz ? 'bayt' : 'topic', idea: i.idea || '', topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
   pub(k) { const p = issue().pub || {}; edit('issues', cur, { pub: { ...p, [k]: p[k] ? '' : today() } }); },

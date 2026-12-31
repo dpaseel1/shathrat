@@ -6,6 +6,13 @@ service cloud.firestore {
     // المدونة العامة: القراءة للجميع، وللي معلّم عليه pub فقط
     match /archive/{id} { allow read: if resource.data.pub == true && resource.data.type in ['essay', 'issue']; }
     match /shots/{id} { allow read: if resource.data.pub == true; }
+    // اقتراحات القراء: أي أحد يرسل، وما يقراها إلا الكاتبتان
+    match /suggest/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['text', 'name', 'sent'])
+        && request.resource.data.text is string && request.resource.data.text.size() >= 3 && request.resource.data.text.size() <= 600
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.sent == request.time;
+    }
     match /{document=**} {
       allow read, write: if request.auth != null
         && request.auth.token.email_verified == true

@@ -74,6 +74,28 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="/blog"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
   e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); show(true);
 });
+// روابط الحسابات
+const L = window.LINKS || {};
+document.getElementById('links').innerHTML = [['kitabh', 'النشرة على كتابة'], ['substack', 'سبستاك'], ['instagram', 'انستغرام']].filter(([k]) => /^https:\/\//.test(L[k] || '')).map(([k, n]) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n}</a>`).join('');
+// اقتراحات القراء: تنكتب في القاعدة، وما يقدر يقراها إلا الكاتبتان
+const say = document.getElementById('askSay');
+document.getElementById('askForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const t = document.getElementById('askText'), n = document.getElementById('askName'), b = e.target.querySelector('button'), text = t.value.trim().slice(0, 600);
+  if (text.length < 3) { say.textContent = 'اكتبوا الاقتراح أول.'; return t.focus(); }
+  let last = 0; try { last = +localStorage.getItem('shadharat:asked') || 0; } catch {}
+  if (Date.now() - last < 20000) { say.textContent = 'وصلنا اقتراحكم قبل لحظات. انتظروا شوي وأرسلوا الثاني.'; return; }
+  if (document.getElementById('askSite').value) { say.textContent = 'وصل اقتراحكم، شكرًا لكم.'; return; }
+  b.disabled = true; say.textContent = 'نرسله…';
+  const id = [...crypto.getRandomValues(new Uint8Array(10))].map(x => x.toString(36).padStart(2, '0')).join('');
+  try {
+    const r = await fetch(ROOT + ':commit' + KEY, { method: 'POST', body: JSON.stringify({ writes: [{ update: { name: `projects/${FIREBASE.projectId}/databases/(default)/documents/suggest/${id}`, fields: { text: { stringValue: text }, name: { stringValue: n.value.trim().slice(0, 60) } } }, updateTransforms: [{ fieldPath: 'sent', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) });
+    if (!r.ok) throw r.status;
+    try { localStorage.setItem('shadharat:asked', Date.now()); } catch {}
+    t.value = ''; say.textContent = 'وصل اقتراحكم، شكرًا لكم.';
+  } catch { say.textContent = 'ما وصل الاقتراح. تأكدوا من الاتصال وجرّبوا مرة ثانية، وكلامكم باقي مكانه.'; }
+  b.disabled = false;
+});
 addEventListener('popstate', () => show());
 show();
 })();

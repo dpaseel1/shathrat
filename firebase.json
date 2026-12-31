@@ -1,24 +1,44 @@
 {
-  "hosting": {
-    "public": "dist",
-    "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js dist/",
-    "headers": [
-      {
-        "source": "**",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      }
-    ],
-    "cleanUrls": true,
-    "rewrites": [
-      {
-        "source": "/blog/**",
-        "destination": "/blog.html"
-      }
-    ]
-  }
+  "hosting": [
+    {
+      "site": "shathrat101",
+      "public": "dist",
+      "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js dist/",
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ],
+      "cleanUrls": true,
+      "rewrites": [
+        {
+          "source": "/blog/**",
+          "destination": "/blog.html"
+        }
+      ]
+    },
+    {
+      "site": "shathrat-e6f6e",
+      "public": "dist-old",
+      "predeploy": "mkdir -p dist-old && echo \"https://shathrat101.web.app\" > dist-old/moved.txt",
+      "redirects": [
+        {
+          "source": "/",
+          "destination": "https://shathrat101.web.app/",
+          "type": 301
+        },
+        {
+          "source": "/:path*",
+          "destination": "https://shathrat101.web.app/:path",
+          "type": 301
+        }
+      ]
+    }
+  ]
 }

@@ -82,8 +82,9 @@ document.getElementById('links').innerHTML = [['kitabh', 'النشرة على ك
 const say = document.getElementById('askSay');
 document.getElementById('askForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const t = document.getElementById('askText'), n = document.getElementById('askName'), b = e.target.querySelector('button'), text = t.value.trim().slice(0, 600);
+  const t = document.getElementById('askText'), n = document.getElementById('askName'), b = e.target.querySelector('button'), text = t.value.trim();
   if (text.length < 3) { say.textContent = 'اكتبوا الاقتراح أول.'; return t.focus(); }
+  if (text.length > 50000) { say.textContent = 'النص أطول من اللي نقدر نستقبله مرة وحدة. قسّموه على اقتراحين.'; return t.focus(); } // سقف أمان فقط
   let last = 0; try { last = +localStorage.getItem('shadharat:asked') || 0; } catch {}
   if (Date.now() - last < 20000) { say.textContent = 'وصلنا اقتراحكم قبل لحظات. انتظروا شوي وأرسلوا الثاني.'; return; }
   if (document.getElementById('askSite').value) { say.textContent = 'وصل اقتراحكم، شكرًا لكم.'; return; }

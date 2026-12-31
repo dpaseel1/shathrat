@@ -4,7 +4,7 @@ const TYPES = ['essay', 'issue']; // المقالات فقط، وبطاقات ا
 const el = document.getElementById('main'), esc = richEsc;
 const ROOT = `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents`, KEY = '?key=' + FIREBASE.apiKey;
 // الخط والريشة ملفهم كبير، فيتحمّل بالتوازي وما يأخّر المقالات
-const dress = () => { document.getElementById('quill').src = window.QUILL; document.documentElement.style.setProperty('--quill', `url(${window.QUILL})`); new FontFace('Hail', `url(${window.HAIL})`).load().then(f => document.fonts.add(f)).catch(() => {}); };
+const dress = () => { document.getElementById('quill').src = window.QUILL; new FontFace('Hail', `url(${window.HAIL})`).load().then(f => document.fonts.add(f)).catch(() => {}); };
 
 const val = v => 'arrayValue' in v ? (v.arrayValue.values || []).map(val) : 'integerValue' in v ? +v.integerValue : Object.values(v)[0];
 const flat = d => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, val(v)])) });
@@ -36,7 +36,7 @@ function head(small) {
 }
 function shelf() {
   el.innerHTML = `${list.length ? '' : '<p>ما نُشر شيء بعد. مرّوا علينا قريبًا.</p>'}
-  <div class="shelf">${list.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><span class="cover">${pic(x.thumb) ? `<img src="${pic(x.thumb)}" alt="">` : `<span class="nopic" aria-hidden="true" data-cover="${esc(x.id)}">${esc(x.title || '')}</span>`}<span class="mast" aria-hidden="true"><i></i><span>شَذرات المِحبرة</span></span></span><p class="tag">${esc(day(x.date))}</p><h2>${esc(x.title || '')}</h2>${x.sub ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>`;
+  <div class="shelf">${list.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><span class="cover">${pic(x.thumb) ? `<img src="${pic(x.thumb)}" alt="">` : `<span class="nopic" aria-hidden="true" data-cover="${esc(x.id)}">${esc(x.title || '')}</span>`}<span class="mast" aria-hidden="true"><span>شَذرات المِحبرة</span></span></span><p class="tag">${esc(day(x.date))}</p><h2>${esc(x.title || '')}</h2>${x.sub ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>`;
   // العناوين تطلع أول، والأغلفة تتحمّل لما يوصل لها القارئ
   const see = new IntersectionObserver(es => es.forEach(async e => {
     if (!e.isIntersecting) return; see.unobserve(e.target);

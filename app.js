@@ -177,7 +177,7 @@ function remarksView(id, own) {
   return `<section class="remarks" data-remarks="${esc(id)}"><h3>${own ? 'تعليقات على نصّك' : 'تعليقاتك على نصّها'}</h3>${open.length ? `<ul>${open.map(row).join('')}</ul>` : '<p class="tag">ما بقى شي ينتظر الرد.</p>'}${past.length ? `<details><summary>اللي انتهينا منها، ${ar(past.length)}</summary><ul>${past.map(row).join('')}</ul></details>` : ''}</section>`;
 }
 const waiting = id => { const n = remarksOf(id).filter(r => r.state === 'open').length; return n ? `<button class="quiet chip" data-act="remList" data-id="${esc(id)}">${n === 1 ? 'تعليق واحد' : n === 2 ? 'تعليقان' : `${ar(n)} ${n < 11 ? 'تعليقات' : 'تعليقًا'}`}</button>` : ''; };
-const wideBtn = () => `<button class="quiet widen" data-act="wide">${ls.get('wide') === '1' ? 'تصغير' : 'توسيع'}</button>`;
+const wideBtn = () => `<button class="widen" data-act="wide">${ico(ls.get('wide') === '1' ? 'M8 3v5H3M12 17v-5h5M8 8L3 3M12 12l5 5' : 'M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6')}${ls.get('wide') === '1' ? 'تصغير' : 'توسيع'}</button>`;
 
 let picked0 = null, draft = null;
 function chosen() { // الكلام المحدد داخل نص الصديقة

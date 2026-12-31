@@ -7,7 +7,7 @@ const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth(
 const nice = d => { if (!d) return ''; const [y, m, a] = d.split('-').map(Number); return new Date(y, m - 1, a).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }); };
 const count = t => (t || '').split(/\s+/).filter(Boolean).length;
 
-const COLLS = ['issues', 'sheets', 'cards', 'notes', 'ideas', 'people'];
+const COLLS = ['issues', 'sheets', 'cards', 'notes', 'ideas', 'people', 'remarks'];
 const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل من القاعدة
 S.archive = new Map(); // يتحمّل أول ما تنفتح صفحته، عشان الموقع يفتح بسرعة
 const pend = {};                                                // تعديلات ما انحفظت بعد
@@ -15,7 +15,7 @@ const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصو
 const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
 const PLAT = [['kitabh', 'كتابة'], ['substack', 'سبستاك'], ['insta', 'انستغرام']];
 let db, user, downloads, room, uid = 'me', names = {}, peers = [], loaded = false, readOnly = false;
-let cur = ls.get('issue'), pick = 'cover', size = SIZES[ls.get('size')] ? ls.get('size') : '3x4', quote = '';
+let cur = ls.get('issue'), pick = 'cover', size = SIZES[ls.get('size')] ? ls.get('size') : '3x4';
 const tab = () => TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'write';
 
 // ---------- البيانات ----------
@@ -93,7 +93,7 @@ let sig = '';
 function signature() {
   const t = tab();
   return JSON.stringify([loaded, readOnly, t, cur, pick, size, issues().map(i => [i.id, i.topic, i.date]),
-    startOf(issue()), t === 'write' && [allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
+    startOf(issue()), t === 'write' && [ls.get('wide'), all('remarks').filter(r => r.issue === cur).map(r => [r.id, r.state, r.to, r.text]), allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf]), sheets().map(s => s.id)],
     t === 'publish' && [arcOn, get('archive', 'n' + cur)?.pub, allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
     t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at, a.pub])],
@@ -112,6 +112,7 @@ function rebuild() {
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}</button>`).join('');
   $('#list').innerHTML = list.map(i => `<button data-issue="${esc(i.id)}" aria-current="${i.id === cur}"><span class="h">${esc(i.topic || 'عدد بلا عنوان')}</span><small>${esc(nice(i.date))}</small></button>`).join('');
   if (!loaded) return;
+  document.body.classList.toggle('wide', tab() === 'write' && ls.get('wide') === '1');
   main.innerHTML = tab() === 'archive' ? archiveView() : tab() === 'ideas' ? ideasView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
   const nu = main.querySelector('.page[data-rich]');
   if (ed && nu && ed.dataset.rich === nu.dataset.rich) { ed.contentEditable = nu.contentEditable; nu.replaceWith(ed); if (held) { ed.focus({ preventScroll: true }); if (at) getSelection().setBaseAndExtent(...at); } } // المحرر نفسه يبقى عشان المؤشر ما ينقز
@@ -136,7 +137,7 @@ function refresh() {
     if (e.dataset.raw !== t) { e.dataset.raw = t; e.innerHTML = t ? richClean(t) : 'ما كتبت شي بعد'; e.classList.toggle('empty', !t); }
   });
   main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة ${ar(Math.max(1, Math.round(n / 180)))} د` : ''; });
-  presence();
+  presence(); paint();
   if (tab() === 'images' && cur) preview();
   if (tab() === 'archive' || tab() === 'publish') openArchive();
   if (tab() === 'archive') loadShots();
@@ -145,6 +146,88 @@ const htmlOf = s => s?.html ?? (s?.text ? richFrom(s.text) : '');
 const blank = e => e.classList.toggle('blank', !e.textContent && !e.querySelector('li,blockquote,h2,h3') && e.children.length < 2);
 
 const emptyView = () => `<div class="empty0"><h1>من هنا يبدأ العدد</h1><p>اختاروا بيت شعر أو موضوع أو سؤال، ثم كل وحدة تكتب في ورقتها. ما يطلع النص للثانية إلا بعد إنهائه.</p><button data-act="new">ابدئي أول عدد</button></div>`;
+
+// ---------- التعليقات واقتراحات التعديل ----------
+// كل ملاحظة تحفظ الكلام المحدد ومكانه وكم حرف قبله، عشان تلقاه حتى لو تغيّر النص حوله
+const remarksOf = id => all('remarks').filter(r => r.sheet === id).sort((a, b) => (a.from || 0) - (b.from || 0));
+function locate(box, r) {
+  const m = spellMap(box); let best = -1, score = -1e9;
+  for (let i = m.t.indexOf(r.quote); i >= 0; i = m.t.indexOf(r.quote, i + 1)) {
+    let same = 0; while (same < (r.pre || '').length && m.t[i - 1 - same] === r.pre[r.pre.length - 1 - same]) same++;
+    const v = same * 1000 - Math.abs(i - r.from); if (v > score) { score = v; best = i; }
+  }
+  if (best < 0 || !r.quote) return null;
+  const x = document.createRange(); x.setStart(...m.find(best)); x.setEnd(...m.find(best + r.quote.length, true)); return x;
+}
+const pageOf = id => main.querySelector(`.page[data-rich="${CSS.escape(id)}"],.page[data-sheet="${CSS.escape(id)}"]`);
+function paint() { // تظليل المواضع بدون ما نلمس النص نفسه
+  if (!window.Highlight || !CSS.highlights) return;
+  const on = [];
+  if (tab() === 'write') all('remarks').filter(r => r.issue === cur && r.state === 'open').forEach(r => { const p = pageOf(r.sheet), x = p && locate(p, r); if (x) on.push(x); });
+  CSS.highlights.set('remark', new Highlight(...on));
+}
+function remarksView(id, own) {
+  const l = remarksOf(id), open = l.filter(r => r.state === 'open'), past = l.filter(r => r.state !== 'open');
+  if (!l.length) return '';
+  const who = r => esc(penOf(r.by) || 'أنتِ');
+  const row = r => { const live = r.state === 'open';
+    return `<li class="${r.state}"><button class="cite" data-act="remGo" data-id="${esc(r.id)}">${esc(r.quote)}</button>
+    ${r.kind === 'edit' ? `<p class="swap"><span class="tag">${r.to ? 'تقترح' : 'تقترح حذفه'}</span>${r.to ? ` <ins>${esc(r.to)}</ins>` : ''}</p>` : ''}${r.text ? `<p>${esc(r.text)}</p>` : ''}
+    <div class="row"><small class="tag">${r.kind === 'edit' ? 'اقتراح' : 'تعليق'} من ${who(r)}${live ? '' : r.state === 'ok' ? '، انعتمد' : '، انرفض'}</small>${readOnly ? '' : live && own ? `<button class="main" data-act="remOk" data-id="${esc(r.id)}">اعتمديه</button><button data-act="remNo" data-id="${esc(r.id)}">ارفضيه</button>` : live && r.by === uid ? `<button class="quiet" data-act="remDel" data-id="${esc(r.id)}">اسحبيه</button>` : `<button class="quiet" data-act="remDel" data-id="${esc(r.id)}">حذف من القائمة</button>`}</div></li>`; };
+  return `<section class="remarks" data-remarks="${esc(id)}"><h3>${own ? 'تعليقات على نصّك' : 'تعليقاتك على نصّها'}</h3>${open.length ? `<ul>${open.map(row).join('')}</ul>` : '<p class="tag">ما بقى شي ينتظر الرد.</p>'}${past.length ? `<details><summary>اللي انتهينا منها، ${ar(past.length)}</summary><ul>${past.map(row).join('')}</ul></details>` : ''}</section>`;
+}
+const waiting = id => { const n = remarksOf(id).filter(r => r.state === 'open').length; return n ? `<button class="quiet chip" data-act="remList" data-id="${esc(id)}">${n === 1 ? 'تعليق واحد' : n === 2 ? 'تعليقان' : `${ar(n)} ${n < 11 ? 'تعليقات' : 'تعليقًا'}`}</button>` : ''; };
+const wideBtn = () => `<button class="quiet widen" data-act="wide">${ls.get('wide') === '1' ? 'تصغير' : 'توسيع'}</button>`;
+
+let picked0 = null, draft = null;
+function chosen() { // الكلام المحدد داخل نص الصديقة
+  const s = getSelection(); if (readOnly || !s.rangeCount || s.isCollapsed) return null;
+  const x = s.getRangeAt(0), up = n => (n.nodeType === 1 ? n : n.parentElement)?.closest('div.page[data-sheet]'), p = up(x.startContainer);
+  if (!p || p !== up(x.endContainer) || p.classList.contains('empty')) return null;
+  const m = spellMap(p); let a = -1, b = -1;
+  for (const [o, n] of m.at) { if (!x.intersectsNode(n)) continue; const f0 = n === x.startContainer ? x.startOffset : 0, t0 = n === x.endContainer ? x.endOffset : n.length; if (t0 <= f0) continue; if (a < 0) a = o + f0; b = o + t0; }
+  if (a < 0) return null;
+  while (a < b && /\s/.test(m.t[a])) a++; while (b > a && /\s/.test(m.t[b - 1])) b--;
+  if (a >= b) return null;
+  if (b - a > 1500) return { long: true };
+  return { sheet: p.dataset.sheet, from: a, quote: m.t.slice(a, b), pre: m.t.slice(Math.max(0, a - 24), a), box: x.getClientRects() };
+}
+function selBar() {
+  const bar = $('#selbar'), c = chosen(); picked0 = c && !c.long ? c : null;
+  if (!picked0 || !c.box.length) return bar.hidden = true;
+  const r = c.box[c.box.length - 1]; bar.hidden = false;
+  bar.style.top = Math.max(8, Math.min(innerHeight - bar.offsetHeight - 8, r.bottom + 10)) + 'px';
+  bar.style.left = Math.max(8, Math.min(document.documentElement.clientWidth - bar.offsetWidth - 8, r.left + r.width / 2 - bar.offsetWidth / 2)) + 'px';
+}
+function compose0(kind, c) {
+  if (!c) return toast('حدّدي كلامًا من نصّها أول');
+  if (kind === 'edit' && c.quote.includes('\n')) return toast('للاقتراح حدّدي كلامًا من سطر واحد. التعليق يمشي على أكثر من سطر.');
+  draft = { ...c, kind, box: undefined }; const d = $('#remark');
+  d.querySelector('h2').textContent = kind === 'edit' ? 'اقتراح تعديل' : 'تعليق';
+  d.querySelector('q').textContent = c.quote;
+  d.querySelector('[data-to]').hidden = kind !== 'edit'; $('#remTo').value = kind === 'edit' ? c.quote : ''; $('#remText').value = '';
+  $('#remText').placeholder = kind === 'edit' ? 'السبب (اختياري)' : 'اكتبي تعليقك';
+  $('#selbar').hidden = true; d.show(); $(kind === 'edit' ? '#remTo' : '#remText').focus();
+}
+function sendRemark() {
+  if (!draft) return;
+  const to = $('#remTo').value.trim(), text = $('#remText').value.trim(), { box, ...d } = draft;
+  if (d.kind === 'note' && !text) return toast('اكتبي التعليق أول');
+  if (d.kind === 'edit' && to === d.quote) return toast('عدّلي الكلام أول، أو اختاري «تعليق»');
+  edit('remarks', rid(), { ...d, ...(d.kind === 'edit' ? { to } : {}), text, issue: cur, by: uid, state: 'open', first: Date.now() });
+  draft = null; $('#remark').close(); draw(true); toast('وصل لصديقتك');
+}
+function acceptRemark(id) {
+  const r = get('remarks', id), s = get('sheets', r.sheet);
+  if (r.kind !== 'edit') { edit('remarks', id, { state: 'ok' }); return draw(true); }
+  const old = htmlOf(s), box = document.createElement('div'); box.innerHTML = richClean(old);
+  const x = locate(box, r); if (!x) return toast('هذا الكلام تغيّر في نصّك، فعدّليه بيدك أو ارفضي الاقتراح');
+  const n = x.startContainer, o = x.startOffset; x.deleteContents(); n.insertData(o, r.to || '');
+  const put = html => { edit('sheets', r.sheet, { html, text: richText(html) }); const p = pageOf(r.sheet); if (p) { p.dataset.raw = html; p.innerHTML = richClean(html); } };
+  put(richClean(box.innerHTML)); edit('remarks', id, { state: 'ok' }); draw(true);
+  const now = htmlOf(get('sheets', r.sheet));
+  toast('انعتمد وتعدّل نصّك', () => { if (htmlOf(get('sheets', r.sheet)) !== now) return setTimeout(() => toast('كتبتي بعد الاعتماد، فما رجّعنا النص')); put(old); edit('remarks', id, { state: 'open' }); draw(true); });
+}
 
 function writeView() {
   const list = sheets(), me = get('sheets', mine()), others = list.filter(s => s.by !== uid), away = allSheets().filter(s => !shown(s)), k = startOf(issue());
@@ -155,21 +238,23 @@ function writeView() {
     ${k === 'bayt' ? `<div class="bayt">${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</div>` : f('issues', cur, 'idea', STARTS[k][1], { rows: 2, cls: 'startText', label: STARTS[k][0] })}
     <div class="meta">${f('issues', cur, 'poet', k === 'bayt' ? 'اسم الشاعر' : 'المصدر أو القائل (اختياري)')}${f('issues', cur, 'date', 'تاريخ العدد', { type: 'date' })}</div></div></section>
   <div class="wrap"><div class="sheets">
-    <article class="sheet"><header>${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}<button class="${me?.done ? '' : 'main'}" data-act="done">${me?.done ? 'رجوع للتعديل' : 'إنهاء النص'}</button></header>
+    <article class="sheet"><header>${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}${waiting(mine())}${wideBtn()}<button class="${me?.done ? '' : 'main'}" data-act="done">${me?.done ? 'رجوع للتعديل' : 'إنهاء النص'}</button></header>
       <p class="state">${me?.done ? 'نصّك مكتمل وظاهر لصديقتك. إذا رجعتي للتعديل يختفي عنها.' : 'مسودة ما تشوفها إلا أنتِ، لين تضغطين «إنهاء النص».'}</p>
       ${readOnly || me?.done ? '' : richBar()}
       <div class="page" data-rich="${esc(mine())}" contenteditable="${!readOnly && !me?.done}" role="textbox" aria-multiline="true" aria-label="ورقتك" data-ph="اكتبي هنا، سطرًا بعد سطر…" spellcheck="true"></div>
+      ${remarksView(mine(), true)}
       <footer><button class="quiet" data-act="copySheet" data-id="${esc(mine())}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(mine())}">حوّليه لصور</button><span class="tag" data-words="${esc(mine())}"></span></footer></article>
-    ${others.map(s => `<article class="sheet"><header><h2>${esc(penOf(s.by))}</h2><span class="tag ${s.done ? 'on' : ''}" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></span></header>
+    ${others.map(s => `<article class="sheet"><header><h2>${esc(penOf(s.by))}</h2>${waiting(s.id)}${wideBtn()}<span class="tag ${s.done ? 'on' : ''}" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></span></header>
       <div class="page empty" data-sheet="${esc(s.id)}" tabindex="0"></div>
-      <footer><button class="quiet" data-act="quote">علّقي على المحدَّد</button><button class="quiet" data-act="copySheet" data-id="${esc(s.id)}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(s.id)}">حوّليه لصور</button><span class="tag" data-words="${esc(s.id)}"></span></footer></article>`).join('')}
+      ${readOnly ? '' : '<p class="state">حدّدي أي كلام من نصّها عشان تعلّقين عليه أو تقترحين تعديله.</p>'}
+      ${remarksView(s.id, false)}
+      <footer><button class="quiet" data-act="copySheet" data-id="${esc(s.id)}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(s.id)}">حوّليه لصور</button><span class="tag" data-words="${esc(s.id)}"></span></footer></article>`).join('')}
     ${away.map(s => `<article class="sheet"><header><h2>${esc(penOf(s.by))}</h2><span class="tag ${s.done ? 'on' : ''}" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></span></header>
       <div class="veil"><p>${s.done ? 'أنهت نصّها. يطلع لك أول ما تنهين نصّك، عشان ما تتأثر فكرتك.' : 'نصّها مخفي لين تنهيه، ونصّك مخفي عنها بعد.'}</p>${s.done ? '<button data-act="peek">اعرضيه الآن</button>' : ''}</div></article>`).join('')}
     ${others.length + away.length ? '' : `<article class="sheet"><header><h2>ورقة صديقتك</h2></header><div class="veil"><p>ما بدأت بعد. لما تكتب يبقى نصّها مخفي لين تنهيه.</p></div></article>`}
   </div>
   <section class="margin"><h2 class="sec">هامش العدد</h2>
-    ${quote ? `<div class="row"><q>${esc(quote)}</q><button class="quiet" data-act="unquote">إزالة الاقتباس</button></div>` : ''}
-    <form class="row" data-form="note"><input id="noteText" data-loose placeholder="ملاحظة أو اقتراح لصديقتك" aria-label="ملاحظة" autocomplete="off"><button>أضيفي</button></form>
+    <form class="row" data-form="note"><input id="noteText" data-loose placeholder="ملاحظة عامة على العدد" aria-label="ملاحظة" autocomplete="off"><button>أضيفي</button></form>
     <ul class="notes">${notes.map(n => `<li class="${n.done ? 'done' : ''}"><p>${n.quote ? `<q>${esc(n.quote)}</q>` : ''}<b>${esc(penOf(n.by) || 'أنتِ')}</b> ${esc(n.text)}</p><button class="quiet" data-act="noteDone" data-id="${esc(n.id)}">${n.done ? 'أعيديها' : 'تمّت'}</button><button class="quiet" data-act="noteDel" data-id="${esc(n.id)}">حذف</button></li>`).join('')}</ul></section>
   <div class="row margin"><button class="quiet" data-act="delIssue">حذف هذا العدد</button></div></div>`;
 }
@@ -410,7 +495,7 @@ function newIssue(d = {}) {
   open(id); location.hash = 'write'; draw(true);
   main.querySelector('.topic')?.focus();
 }
-function open(id) { cur = id; quote = ''; pick = 'cover'; ls.set('issue', id); }
+function open(id) { cur = id; draft = null; $('#remark').close(); $('#selbar').hidden = true; pick = 'cover'; ls.set('issue', id); }
 const drop = (c, id, msg) => { edit(c, id, { gone: true }); draw(true); toast(msg, () => { edit(c, id, { gone: false }); if (c === 'issues') open(id); draw(true); }); };
 
 const ACT = {
@@ -425,8 +510,19 @@ const ACT = {
   start: k => edit('issues', cur, { kind: k }),
   copySheet(id) { const s = get('sheets', id); if (!s?.text) return toast('الورقة فاضية'); return copy(richPlain(htmlOf(s)), richClean(htmlOf(s), { out: true })); },
   img(id) { pick = id; if (!get('sheets', id)?.text) return toast('الورقة فاضية'); location.hash = 'images'; },
-  quote() { const s = getSelection(), t = s.toString().trim(); if (!t || !s.anchorNode?.parentElement?.closest('div.page[data-sheet]')) return toast('حدّدي جملة من نصّها أول'); quote = t.slice(0, 300); draw(true); $('#noteText').focus(); },
-  unquote() { quote = ''; draw(true); },
+  wide() { ls.set('wide', ls.get('wide') === '1' ? '0' : '1'); draw(true); },
+  remNote: () => compose0('note', picked0),
+  remEdit: () => compose0('edit', picked0),
+  remClose() { draft = null; $('#remark').close(); },
+  remOk: id => acceptRemark(id),
+  remNo(id) { edit('remarks', id, { state: 'no' }); draw(true); toast('انرفض، ونصّك مثل ما هو', () => { edit('remarks', id, { state: 'open' }); draw(true); }); },
+  remDel: id => drop('remarks', id, 'انحذف التعليق'),
+  remList: id => main.querySelector(`[data-remarks="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+  remGo(id) {
+    const r = get('remarks', id), p = pageOf(r.sheet), x = p && locate(p, r); if (!x) return toast('هذا الكلام تغيّر في النص');
+    scrollBy({ top: x.getBoundingClientRect().top - innerHeight / 3, behavior: 'smooth' });
+    if (window.Highlight) { CSS.highlights.set('remark-now', new Highlight(x)); setTimeout(() => CSS.highlights.delete('remark-now'), 2500); }
+  },
   noteDone: id => edit('notes', id, { done: !get('notes', id).done }),
   noteDel: id => drop('notes', id, 'انحذفت الملاحظة'),
   delIssue: () => drop('issues', cur, 'انحذف العدد'),
@@ -455,7 +551,11 @@ const ACT = {
 };
 $('#new').onclick = () => newIssue();
 $('#shot button').onclick = () => $('#shot').close();
-document.addEventListener('mousedown', e => { if (e.target.closest('[data-act=quote]')) e.preventDefault(); }); // لا تضيّع التحديد
+document.addEventListener('mousedown', e => { if (e.target.closest('#selbar')) e.preventDefault(); });
+let selT;
+document.addEventListener('selectionchange', () => { clearTimeout(selT); selT = setTimeout(selBar, 160); });
+addEventListener('scroll', () => { if (!$('#selbar').hidden) selBar(); }, { passive: true });
+$('#remark form').addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); sendRemark(); }); // لا تضيّع التحديد
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.rt) { const m = richRun(b.dataset.rt); if (m) toast(m); return; }
@@ -470,7 +570,7 @@ document.addEventListener('submit', e => {
   if (e.target.dataset.form === 'past') return addPast();
   if (e.target.dataset.form === 'note') {
     const t = $('#noteText').value.trim(); if (!t) return;
-    $('#noteText').value = ''; edit('notes', rid(), { issue: cur, by: uid, text: t, quote, first: Date.now() }); quote = '';
+    $('#noteText').value = ''; edit('notes', rid(), { issue: cur, by: uid, text: t, first: Date.now() });
   } else {
     const d = { topic: $('#iTopic').value.trim(), idea: $('#iIdea').value.trim(), sadr: $('#iSadr').value.trim(), ajz: $('#iAjz').value.trim(), poet: $('#iPoet').value.trim() };
     if (!d.topic && !d.idea && !d.sadr && !d.ajz) return toast('اكتبي موضوعًا أو فكرة أو بيتًا');

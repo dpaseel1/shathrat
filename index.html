@@ -163,6 +163,14 @@ dialog::backdrop{background:#260608cc}dialog img{max-width:100%;max-height:68vh;
 }
 @media(max-width:560px){.bayt{grid-template-columns:1fr}.bayt input+input{text-align:end}.verse img{display:none}.prev{grid-template-columns:1fr 1fr;gap:12px}.prev figcaption{flex-direction:column;align-items:stretch}.tabs button{padding:6px 10px;font-size:19px}th,td{padding:6px 3px}td button{font-size:16px}}
 @media(max-width:600px){.fmt .menu{position:static}.fmt .drop{inset-inline:10px auto}}
+body.wide .app{grid-template-columns:minmax(0,1fr)}body.wide aside{display:none}body.wide .wrap{max-width:1600px}body.wide .sheets{grid-template-columns:minmax(0,1fr)}body.wide .sheet .page{min-height:62vh;padding-inline:clamp(18px,4vw,60px)}
+#selbar{position:fixed;z-index:9;display:flex;gap:4px;padding:5px;border-radius:10px;background:var(--wine);box-shadow:0 8px 24px #26060855}#selbar button{background:none;color:var(--sand);white-space:nowrap}#selbar button:hover{background:var(--wine2);filter:none}
+#remark{position:fixed;inset:auto auto 18px 18px;margin:0;width:min(400px,calc(100vw - 36px));max-height:80vh;overflow:auto;z-index:8;text-align:start;border:1px solid var(--line);box-shadow:0 10px 30px #26060855}#remark form{display:grid;gap:12px}#remark h2{flex:1;font-size:24px;color:var(--red)}#remark label{display:grid;gap:4px}#remark q{max-height:120px;overflow:auto}
+#remark q,.cite{color:var(--mute);border-inline-start:3px solid var(--red);padding-inline-start:12px;quotes:none;white-space:pre-line}
+.remarks{padding:14px 18px;border-top:1px solid var(--line)}.remarks h3{font-size:23px;color:var(--red)}.remarks ul{list-style:none;margin:0;padding:0}.remarks li{padding:14px 0;border-bottom:1px solid var(--line)}.remarks li:last-child{border:0}.remarks p{margin:6px 0;overflow-wrap:anywhere}.remarks .row{gap:8px}.remarks .row small{flex:1 1 130px}
+.cite{display:block;width:100%;min-height:0;text-align:start;background:none;border-radius:0;padding-block:2px;overflow-wrap:anywhere}.swap ins{text-decoration:none;color:var(--red);font-size:20px}.remarks .ok .cite,.remarks .no .cite{opacity:.7}.chip{color:var(--red)}
+::highlight(remark){background-color:#f0cfcb;color:#3d090d}::highlight(remark-now){background-color:#ffe27a;color:#3d090d}
+@media(max-width:860px){.widen{display:none}body.wide aside{display:flex}}
 [data-theme-flip]{display:inline-flex;align-items:center;gap:8px}
 </style>
 </head>
@@ -186,6 +194,8 @@ dialog::backdrop{background:#260608cc}dialog img{max-width:100%;max-height:68vh;
   </div>
 </div>
 <div id="toast" role="status" hidden><span></span><button hidden>تراجع</button></div>
+<div id="selbar" role="toolbar" aria-label="على الكلام المحدد" hidden><button type="button" data-act="remNote">تعليق</button><button type="button" data-act="remEdit">اقتراح تعديل</button></div>
+<dialog id="remark" aria-labelledby="remTitle"><form><div class="row"><h2 id="remTitle"></h2><button type="button" data-act="remClose">إلغاء</button></div><q></q><label data-to>يصير كذا<textarea id="remTo" rows="2"></textarea><small class="tag">إذا فضّيتيه يصير اقتراح حذف.</small></label><textarea id="remText" rows="3" aria-label="التعليق"></textarea><button class="main">أرسليه لصديقتك</button></form></dialog>
 <dialog id="spell" aria-label="التدقيق الإملائي"><div class="row"><h2>التدقيق الإملائي</h2><button type="button" onclick="this.closest('dialog').close()">إغلاق</button></div><p role="status"></p><button type="button" class="main" data-go-spell hidden>موافقة، دقّقي النص</button><ul></ul></dialog>
 <dialog id="shot"><img alt="الصورة الجاهزة للحفظ"><p>اضغطي مطوّلًا على الصورة، أو بالزر الأيمن، ثم احفظيها.</p><button>إغلاق</button></dialog>
 <script src="theme.js"></script>

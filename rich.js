@@ -277,7 +277,7 @@ function spellMap(ed) { // نص الورقة مع مكان كل حرف فيها
       if (blk && t && !t.endsWith('\n')) t += '\n'; walk(c); if (blk && t && !t.endsWith('\n')) t += '\n';
     }
   })(ed);
-  return { t, find(o, end) { for (let i = at.length - 1; i >= 0; i--) if (end ? at[i][0] < o : at[i][0] <= o) return [at[i][1], Math.min(o - at[i][0], at[i][1].length)]; return null; } };
+  return { t, at, find(o, end) { for (let i = at.length - 1; i >= 0; i--) if (end ? at[i][0] < o : at[i][0] <= o) return [at[i][1], Math.min(o - at[i][0], at[i][1].length)]; return null; } };
 }
 function spellCuts(t) { // الخدمة المجانية تاخذ أجزاء محدودة، فنقسّم عند نهاية سطر أو مسافة
   const out = []; let i = 0;

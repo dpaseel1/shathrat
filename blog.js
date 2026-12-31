@@ -36,7 +36,7 @@ function head(small) {
 }
 function shelf() {
   el.innerHTML = `${list.length ? '' : '<p>ما نُشر شيء بعد. مرّوا علينا قريبًا.</p>'}
-  <div class="shelf">${list.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><span class="cover">${pic(x.thumb) ? `<img src="${pic(x.thumb)}" alt="">` : `<span class="nopic" aria-hidden="true" data-cover="${esc(x.id)}">${esc(x.title || '')}</span>`}<span class="mast" aria-hidden="true"><i></i><span>شَذرات<br>المِحبرة</span></span></span><p class="tag">${esc(day(x.date))}</p><h2>${esc(x.title || '')}</h2>${x.sub ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>`;
+  <div class="shelf">${list.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><span class="cover">${pic(x.thumb) ? `<img src="${pic(x.thumb)}" alt="">` : `<span class="nopic" aria-hidden="true" data-cover="${esc(x.id)}">${esc(x.title || '')}</span>`}<span class="mast" aria-hidden="true"><i></i><span>شَذرات المِحبرة</span></span></span><p class="tag">${esc(day(x.date))}</p><h2>${esc(x.title || '')}</h2>${x.sub ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>`;
   // العناوين تطلع أول، والأغلفة تتحمّل لما يوصل لها القارئ
   const see = new IntersectionObserver(es => es.forEach(async e => {
     if (!e.isIntersecting) return; see.unobserve(e.target);

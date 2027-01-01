@@ -18,9 +18,10 @@ function hijriIso(y, m, d) {
 }
 // للبحث: بدون تشكيل ولا فروق همزات
 const bare = t => (t || '').replace(/<[^>]+>/g, ' ').replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
-// كلمات تتبدّل بنفسها: {الاسم} يتعبّى لكل قارئ في البريد، والباقي من العدد نفسه
-const WORDS = [['الاسم', 'اسم القارئ'], ['العنوان', 'عنوان العدد'], ['الكاتبة', 'اسم الكاتبة'], ['التاريخ', 'تاريخ العدد'], ['القراءة', 'مدة القراءة']];
-const readTime = h => { const n = Math.max(1, Math.round(richPlain(richClean(h || '')).split(/\s+/).filter(Boolean).length / 180)); return n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتان' : `${n.toLocaleString('ar-EG')} ${n < 11 ? 'دقائق' : 'دقيقة'}`; };
+// الدوال: {الاسم} يتعبّى لكل قارئ في البريد، و{الكاتبة} من العدد. والعنوان والتاريخ ومدة القراءة يطلعون لحالهم في النشرة
+const WORDS = [['الاسم', 'اسم القارئ'], ['الكاتبة', 'اسم الكاتبة']];
+const readCount = h => Math.max(1, Math.round(richPlain(richClean(h || '')).split(/\s+/).filter(Boolean).length / 180)), readMins = h => readCount(h).toLocaleString('ar-EG');
+const readTime = h => { const n = readCount(h); return n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتان' : `${n.toLocaleString('ar-EG')} ${n < 11 ? 'دقائق' : 'دقيقة'}`; };
 const fillWords = (t, a, name, safe = x => x) => (t || '').replace(/\{\s*(الاسم|العنوان|الكاتبة|التاريخ|القراءة)\s*\}/g, (_, k) => safe(k === 'الاسم' ? name : k === 'العنوان' ? a.title || '' : k === 'الكاتبة' ? a.pen || '' : k === 'التاريخ' ? hijri(a.date) : readTime(a.html)));
 // الاسم الأول بالعربية، أو فاضي. «عبد الله» و«أم كلثوم» يبقون كلمتين
 function arName(t) {

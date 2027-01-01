@@ -752,7 +752,7 @@ const TIES = {
   look: { name: ['flip'], navAbout: ['aboutOn'], navAsk: ['askOn'], title: ['titleSize', 'pin'], front: ['pin', 'lead', 'titleSize', 'c1', 'c2', 'c3', 'cream'], motto: ['mottoOn', '#motto'], shelf: ['cols', 'subs', 'find', '#shelf'], covers: ['cols', 'subs', '#shelf'],
     ...Object.fromEntries(['Title', 'Text', 'Btn'].flatMap(x => [['join' + x, ['joinOn', '#join']], ['ask' + x, ['askOn', '#ask']]])), foot: ['quill', 'footLine'], footName: ['quill'],
     ...Object.fromEntries(['kitabh', 'substack', 'instagram', 'whatsapp'].map(x => [x, [x + 'Url']])), ...Object.fromEntries(['Title', 'Head', 'Text', 'Sign'].map(x => ['about' + x, ['aboutOn']])), body: ['bodySize'], meta: ['mins'], page: ['@'] },
-  letter: { headName: ['headOn', 'headPhoto', 'headTitle', 'headDate', 'headPen', 'headH', 'h1', 'h2', 'hInk', '#cover'], headOn: ['hSize', 'hBold', '#cover'], hi: ['#hi'], subOn: ['verse', '#sub'], bodyAll: ['bodyN', 'size', 'lead', 'hSize', 'hBold', 'verse', '#body'], btnText: ['btnOn', 'btnUrl', 'btnR', '#btn'],
+  letter: { headName: ['headOn', 'headPhoto', 'headTitle', 'headDate', 'headPen', 'headMins', 'headH', 'h1', 'h2', 'hInk', '#cover'], headOn: ['hSize', 'hBold', 'headDate', 'headPen', 'headMins', '#cover'], hi: ['#hi'], subOn: ['verse', '#sub'], bodyAll: ['bodyN', 'size', 'lead', 'hSize', 'hBold', 'verse', '#body'], btnText: ['btnOn', 'btnUrl', 'btnR', '#btn'],
     ...Object.fromEntries(['exTitle', 'exText', 'exLink'].map(x => [x, ['exUrl', '#extra']])), sign: ['#sign'], ...Object.fromEntries(['kitabh', 'substack', 'more'].map(x => [x, [x + 'Url']])), instagramOn: ['instagramUrl'], whatsappOn: ['whatsappUrl'],
     helloTitle: ['helloOn', 'helloSubject', 'noName', 'hSize', 'hBold'], helloText: ['helloOn', 'noName', 'size', 'lead'], helloBtn: ['helloUrl', 'btnR'], page: ['width', 'round', 'bgOn', '@'], bg: ['bgOn', '@'], from: [], subject: [], pre: [] },
 };
@@ -764,13 +764,17 @@ const TOOLNAME = { title: 'عنوان العدد', front: 'الواجهة', cove
 let tool = null, lookScale = 1; // المفتوح الآن: المفتاح ومكانه
 function toolShut() { tool = null; const b = $('#tool'); if (b) b.hidden = true; }
 const toolRow = k => k[0] === '#' ? (o => { const i = o.indexOf(k.slice(1)); return `<div class="row"><span class="tag">مكانه</span><button type="button" data-act="lookUp" data-id="${k.slice(1)}" aria-label="ارفعيه" ${i ? '' : 'disabled'}>${ico('M10 16V4M5 9l5-5 5 5')}</button><button type="button" data-act="lookDown" data-id="${k.slice(1)}" aria-label="نزّليه" ${i < o.length - 1 ? '' : 'disabled'}>${ico('M10 4v12M5 11l5 5 5-5')}</button></div>`; })(D().v.order) : lookField(lookItem(k));
-// أزرار الدوال: تنضاف مكان المؤشر
-const wordBtns = one => `<div class="row words"><span class="tag">أضيفي</span>${WORDS.slice(0, one ? 1 : 5).map(([w, n]) => `<button type="button" data-act="putWord" data-id="${w}">${n}</button>`).join('')}</div>`;
-function putWord(w) { const a = document.activeElement; if (a?.dataset?.lk || letterBusy?.isConnected) document.execCommand('insertText', false, `{${w}}`); }
+// قائمة الدوال: جنب مكان الكتابة، وتنضاف مكان المؤشر
+const wordMenu = one => `<div class="fmt words">${RM('words', 'كلمات تتبدّل بنفسها', 'الدوال ▾', WORDS.slice(0, one ? 1 : 9).map(([w, n]) => `<button type="button" data-act="putWord" data-id="${w}">${n}</button>`).join(''))}</div>`;
+function putWord(w) { const a = document.activeElement; if (!a?.dataset?.lk && !letterBusy?.isConnected) return;
+  let pre, post; // مسافة بينها وبين الكلام
+  if (a.dataset?.lk) { pre = a.value[a.selectionStart - 1]; post = a.value[a.selectionEnd]; } else { const s = letterBusy.getRootNode().getSelection?.() || getSelection(), n = s.focusNode; if (n?.nodeType === 3) { pre = n.data[s.focusOffset - 1]; post = n.data[s.focusOffset]; } else pre = letterBusy.innerText.slice(-1); }
+  document.execCommand('insertText', false, `${pre && /\S/.test(pre) ? ' ' : ''}{${w}}${post && /[\p{L}\p{N}]/u.test(post) ? ' ' : ''}`);
+}
 function toolOpen(k, spot) {
   const b = $('#tool'), fd = lookItem(k), typed = fd && isWords(fd[2]) && !['find', 'headName'].includes(k); if (!b) return;
   const keys = [...new Set([...(fd && !typed ? [k] : []), ...tieOf(k).flatMap(x => x === '@' ? tones() : x)])], part = partOf(keys.find(x => lookItem(x)) || k);
-  const chips = typed && tab() === 'letter' && !/^(from|no)$/.test(k) ? wordBtns(part[0] === 'hello') : '';
+  const chips = typed && tab() === 'letter' && !/^(from|no)$/.test(k) ? wordMenu(part[0] === 'hello') : '';
   if (!keys.length && !chips && !(part && part[3] && ['from', 'subject', 'pre'].includes(k))) return toolShut();
   const inks = keys.filter(x => lookItem(x)?.[2] === 'color'), rest = keys.filter(x => !inks.includes(x)), note = k === 'page' || k === 'bg' ? '' : PARTNOTE[part?.[0]]?.() || (/^(subject|from|pre|btnText|headName)$/.test(k) || part?.[0] === 'extra' ? part[3] : '');
   tool = { k, spot, keys: keys.filter(x => x[0] !== '#').concat(typed ? k : []) };
@@ -802,7 +806,7 @@ function lookDraw() {
   main.innerHTML = `<div class="look" data-desk="${tab()}"><div class="stage"><div class="lookbar"><select id="lookPage" aria-label="المعروض في المعاينة"></select><div class="row"><button data-act="lookPhone" aria-pressed="${d.phone}">جوال</button><button data-act="lookNight" aria-pressed="${d.night}">غامق</button><button data-act="toolRest">اللي ما يبان هنا</button>${letter ? '<button data-act="lookMe">جرّبيها على إيميلي</button>' : ''}</div>
     <div class="row end"><span role="status" id="lookSay" class="tag"></span><button class="quiet" data-act="lookUndo">تجاهلي</button><button class="main" data-act="lookSave">${d.go}</button></div></div>
     <p class="tag">${d.tip}</p>
-    ${letter ? `<div id="letterTop">${[['from', 'المرسل'], ['subject', 'العنوان'], ['pre', 'سطر المعاينة'], ['noName', 'بديل الاسم']].map(([k, n]) => `<label>${n}<input id="lk-${k}" data-lk="${k}" type="text" value="${esc(d.v[k])}" autocomplete="off"></label>`).join('')}${wordBtns()}<small id="letterSay"></small></div>` : ''}
+    ${letter ? `<div id="letterTop">${[['from', 'المرسل'], ['subject', 'العنوان، بعد اسم العدد'], ['pre', 'سطر المعاينة'], ['noName', 'بديل الاسم']].map(([k, n]) => `<div class="fld"><label for="lk-${k}">${n}</label>${k === 'subject' || k === 'pre' ? wordMenu() : ''}<input id="lk-${k}" data-lk="${k}" type="text" value="${esc(d.v[k])}" autocomplete="off"></div>`).join('')}<small id="letterSay"></small></div>` : ''}
     <div class="glass">${letter ? '<div class="paper"></div>' : '<iframe title="معاينة المدونة" src="/blog?preview"></iframe>'}<div id="tool" role="dialog" aria-label="تعديل" hidden></div></div></div></div>`;
   lookIssues(); lookBar(); lookFit(); new ResizeObserver(lookFit).observe(main.querySelector('.glass')); if (letter) letterDraw();
 }
@@ -965,7 +969,7 @@ async function toBlog() {
   try {
     out.thumb = await magThumb(); out.pos = pos ?? 50;
     // صورة الرابط لما ينرسل في الواتس وغيره
-    try { const og = await mailHead({ ...out, id, big: photo || '' }, { ...mailClean(), headH: 63 }); await db.doc(`shots/${id}~og`).set({ src: og, pub: true }); out.og = true; } catch {}
+    try { const og = await mailHead({ ...out, id, big: photo || '' }, { ...mailClean(), headH: 63, headMins: false }); await db.doc(`shots/${id}~og`).set({ src: og, pub: true }); out.og = true; } catch {}
     // الصورة الأصلية تنحفظ مع العدد، عشان تطلع واضحة في أعلى صفحته وفي رسالته
     if (photo) { await db.doc(`shots/${id}~0`).set({ src: photo, pub: true }); out.pics = [0]; } else if (was) await db.doc(`shots/${id}~0`).update({ pub: false });
     await db.doc('archive/' + id).set(out);
@@ -1112,7 +1116,7 @@ document.addEventListener('click', async e => {
   else if (act) { b.disabled = ['packAll', 'saveAll', 'backup'].includes(act); try { await ACT[act](id); } finally { b.disabled = false; } draw(); lookBar(); }
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && tool) toolShut(); });
-document.addEventListener('mousedown', e => { if (e.target.closest?.('[data-act=putWord]')) e.preventDefault(); }); // المؤشر يبقى مكانه
+document.addEventListener('mousedown', e => { const f = e.target.closest?.('.words') && e.target.closest('.fld')?.querySelector('input'); if (f && f !== document.activeElement) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }); // الدالة تروح للخانة اللي قائمتها انفتحت
 document.addEventListener('focusin', e => { if (['lk-from', 'lk-subject', 'lk-pre', 'lk-noName'].includes(e.target.id)) toolShut(); });
 document.addEventListener('submit', e => {
   e.preventDefault();

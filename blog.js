@@ -71,7 +71,6 @@ function head(small) {
 // صورة العدد الأصلية، بدون بطاقات السوشل ميديا
 const photo = x => (x.pics || []).find(k => !(x.social || []).includes(k));
 const shotOf = async (x, k = photo(x)) => k == null ? '' : x['s' + k] ||= pic((await one('shots', `${x.id}~${+k}`))?.src);
-const minutes = h => Math.max(1, Math.round(richPlain(richClean(h || '')).split(/\s+/).filter(Boolean).length / 180)).toLocaleString('ar-EG');
 function front(x, inner) {
   top$.innerHTML = `<div class="shotbox" aria-hidden="true"><b>ش</b></div><div class="in">${inner}</div>`;
   top$.classList.toggle('bare', photo(x) == null); top$.hidden = false;
@@ -122,7 +121,7 @@ function article(a) {
   const shot = k => `<img data-shot="${esc(a.id)}~${+k}" alt="${esc(`${a.title}${a.sub ? '، ' + a.sub : ''}`)}">`;
   const own = (a.pics || []).filter(k => !(a.social || []).includes(k)).slice(1); // الأولى صارت صورة الواجهة
   const pics = own.length ? `<div class="pics">${own.map(shot).join('')}</div>` : '';
-  front(a, `<p class="when">${esc(day(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}${C.mins ? `، قراءة ${minutes(a.html)} د` : ''}</p><h1>${esc(a.title || '')}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}`);
+  front(a, `<p class="when">${esc(day(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}${C.mins ? `، قراءة ${readMins(a.html)} د` : ''}</p><h1>${esc(a.title || '')}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}`);
   el.innerHTML = `<article class="read">${pics}<div class="body">${richLinks(richClean(a.html || '')).replace(/⟦(\d+)⟧/g, (_, k) => shot(k))}</div></article>
   <div class="after"><div class="row"><button class="btn" id="share" data-k="share">${esc(C.share)}</button>${joinLink().replace(' line', '')}<a class="btn" href="/blog" data-k="allBtn">${esc(C.allBtn)}</a></div><nav class="turn" aria-label="أعداد أخرى"></nav></div>`;
   const here = el.querySelector('.turn'), side = (x, w) => x ? `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><p>${w}</p>${card(x)}<span class="sr">${esc(x.title || '')}</span></a>` : '';

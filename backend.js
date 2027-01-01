@@ -22,6 +22,13 @@ const downloads = {
   },
 };
 
+// ---------- أداة الإرسال في جيميل شذرات ----------
+const mailer = token => window.MAIL ? { call: async (a, d = {}) => {
+  const body = JSON.stringify({ ...d, a, token: await token() });
+  // بدون ترويسات، عشان يقبلها سكربت Google. والإعادة للحالة فقط، عشان ما تنرسل رسالة مرتين
+  for (let n = a === 'status' ? 4 : 1; ; n--) try { const r = await fetch(window.MAIL, { method: 'POST', body }); if (!r.ok) throw r.status; return await r.json(); } catch (x) { if (n < 2) throw x; }
+} } : null;
+
 // ---------- شاشة الدخول ----------
 const gate = document.getElementById('gate');
 function show(text, label, act) {
@@ -41,7 +48,7 @@ function local() {
   };
   document.getElementById('mode').textContent = 'الحفظ في هذا الجهاز فقط، والمشاركة ما تفعّلت بعد';
   start({
-    downloads,
+    downloads, mail: mailer(async () => 'local'),
     user: { id: async () => 'me', can: async () => true, profiles: async () => ({}) },
     db: {
       get: async p => readLocal()[p] || null,
@@ -93,7 +100,7 @@ async function shared() {
     document.addEventListener('visibilitychange', () => document.hidden ? put(`presence/${me.uid}`, { at: 0 }).catch(() => {}) : beat());
 
     start({
-      downloads,
+      downloads, mail: mailer(() => me.getIdToken()),
       user: { id: async () => me.uid, can: async () => true, profiles: async ids => {
         const missing = ids.filter(i => !(i in names));
         await Promise.all(missing.map(async i => { try { names[i] = (await F.getDoc(F.doc(fs, 'presence/' + i))).data()?.name || ''; } catch {} }));

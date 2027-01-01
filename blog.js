@@ -58,7 +58,27 @@ function article(a) {
   load().then(l => { const n = l.findIndex(x => x.id === a.id); if (n >= 0) here.innerHTML = `${link(l[n + 1], 'السابق')}<a class="btn" href="/blog">كل الأعداد</a>${link(l[n - 1], 'التالي')}`; }).catch(() => {});
   el.querySelectorAll('img[data-shot]').forEach(async i => { try { const s = pic((await one('shots', i.dataset.shot))?.src); if (s) return i.src = s; } catch {} i.remove(); });
 }
+// روابط الرسائل: تأكيد الاشتراك وإلغاؤه. المفتاح بعد # فما يوصل لسجلات أحد، والضغطة لازمة عشان فاحص الروابط ما يأكّد بدالهم
+// الاشتراك والتأكيد والإلغاء ما يتكررون في الأداة، فالإعادة عند انقطاع الشبكة آمنة
+const mail = async d => { for (let n = 4; ; n--) try { const r = await fetch(window.MAIL, { method: 'POST', body: JSON.stringify(d) }); if (!r.ok) throw r.status; return await r.json(); } catch (x) { if (n < 2) throw x; } };
+function letter() {
+  const m = /^#(sub|no)=([0-9a-f]{64})$/.exec(location.hash); if (!m || !window.MAIL) return false;
+  const on = m[1] === 'sub'; turn++; head(true);
+  el.innerHTML = `<div class="read"><h1>${on ? 'خطوةٌ وتصلكم شَذراتنا..' : 'إلغاء الاشتراك'}</h1><p>${on ? 'أكّدوا اشتراككم، ليصلكم كلّ عددٍ فور نشره.' : 'لن تصلكم أعدادنا بعد الآن، ونحذف بريدكم من عندنا. وبابنا مفتوحٌ لكم متى عدتم..'}</p><p><button class="btn" id="letterGo">${on ? 'تأكيد الاشتراك' : 'إلغاء اشتراكي'}</button></p></div>`;
+  document.getElementById('join').hidden = true; scrollTo(0, 0);
+  document.getElementById('letterGo').addEventListener('click', async e => {
+    const b = e.target, p = b.parentNode; b.disabled = true; b.textContent = 'لحظة…';
+    let r; try { r = await mail({ a: on ? 'ok' : 'no', key: m[2] }); } catch { r = {}; }
+    if (!r.ok && r.err !== 'old') { b.disabled = false; b.textContent = 'ما تمّ، جرّبوا مرة ثانية'; return; }
+    history.replaceState(null, '', '/blog');
+    const [h, t] = r.err ? ['انتهت صلاحية هذا الرابط', 'اشتركوا من جديد من أسفل المدونة.'] : on ? ['تمّ اشتراككم..', 'يسعدنا انضمامكم لشَذراتنا، ونلتقي في العدد القادم.'] : ['أُلغي اشتراككم', 'كونوا بخير..'];
+    el.querySelector('h1').textContent = h; p.previousElementSibling.textContent = t;
+    p.innerHTML = '<a class="btn" href="/blog">كل الأعداد</a>'; document.getElementById('join').hidden = !window.MAIL_OPEN || (!r.err && on);
+  });
+  return true;
+}
 async function show(top) {
+  if (letter()) return;
   const me = ++turn, id = decodeURIComponent(location.pathname.replace(/^\/blog\/?/, '').replace(/\/$/, ''));
   head(!!id);
   try {
@@ -78,6 +98,19 @@ if (window.HAIL) dress(); else document.addEventListener('load', e => { if (e.ta
 // روابط الحسابات
 const L = window.LINKS || {};
 document.getElementById('links').innerHTML = [['kitabh', 'النشرة على كتابة'], ['substack', 'سبستاك'], ['instagram', 'انستغرام']].filter(([k]) => /^https:\/\//.test(L[k] || '')).map(([k, n]) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n}</a>`).join('');
+// الاشتراك بالبريد
+if (window.MAIL && window.MAIL_OPEN) {
+  const f = document.getElementById('joinForm'), i = document.getElementById('joinMail'), s = document.getElementById('joinSay');
+  document.getElementById('join').hidden = false;
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); const b = f.querySelector('button'), email = i.value.trim();
+    if (!email || !i.checkValidity()) { s.textContent = 'تأكدوا من كتابة البريد، مثل name@example.com'; return i.focus(); }
+    b.disabled = true; s.textContent = 'لحظة…';
+    let r; try { r = await mail({ a: 'join', email, site: document.getElementById('joinSite').value }); } catch { r = {}; }
+    b.disabled = false; if (r.ok) i.value = '';
+    s.textContent = r.ok ? 'أرسلنا لكم رسالة، افتحوها وأكّدوا اشتراككم.. وإن غابت، فابحثوا عنها في البريد غير المرغوب.' : r.err === 'email' ? 'تأكدوا من كتابة البريد، مثل name@example.com' : r.err === 'full' ? 'اكتمل استقبال المشتركين لهذا اليوم. عودوا إلينا غدًا..' : 'ما وصلنا بريدكم. تأكدوا من الاتصال وجرّبوا بعد قليل.';
+  });
+}
 // اقتراحات القراء: تنكتب في القاعدة، وما يقدر يقراها إلا الكاتبتان
 const say = document.getElementById('askSay');
 document.getElementById('askForm').addEventListener('submit', async e => {
@@ -99,6 +132,6 @@ document.getElementById('askForm').addEventListener('submit', async e => {
   } catch { say.textContent = 'ما وصل الاقتراح. تأكدوا من الاتصال وجرّبوا بعد شوي، وكلامكم باقي مكانه.'; }
   b.disabled = false;
 });
-addEventListener('popstate', () => show());
+addEventListener('popstate', () => show()); addEventListener('hashchange', () => letter());
 show();
 })();

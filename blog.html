@@ -58,6 +58,7 @@ main{flex:1;padding-block:30px 70px}
 /* الاقتراحات */
 .ask{background:var(--soft);padding-block:36px 40px}.ask h2{font-size:clamp(30px,5vw,40px);color:var(--red)}.ask .in>p{margin:4px 0 20px;max-width:36em}
 .ask form{display:grid;gap:14px;max-width:620px}.ask label{display:grid;gap:4px}.ask :is(input,textarea){width:100%;min-height:46px;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 14px;resize:vertical}.ask .go{background:var(--red);color:var(--on);justify-self:start}.ask .go:disabled{opacity:.6}.ask form p{margin:0;color:var(--red)}.ask .trap{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.join{background:none;border-top:1px solid var(--line)}.join form{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px}.join form p{grid-column:1/-1}.join input{text-align:end}@media(max-width:480px){.join form{grid-template-columns:1fr}}
 footer nav{display:flex;flex-wrap:wrap;gap:6px 24px}
 footer{background:var(--wine);color:var(--sand);padding-block:22px}footer .in{display:flex;flex-wrap:wrap;gap:6px 26px;justify-content:space-between}
 header>button{display:inline-flex;align-items:center;gap:8px}
@@ -67,6 +68,8 @@ header>button{display:inline-flex;align-items:center;gap:8px}
 <body>
 <header id="top"><svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14Q52 36 100 0V38Q57 62 0 44Z"/></svg><img alt="" id="quill"><div class="in"><a href="/blog" id="home"></a><p class="say">لأن الكتابة متنفسٌ وشعور، جمعتنا هذه المساحة الدافئة..</p></div><button data-theme-flip></button></header>
 <main><div class="in" id="main" aria-live="polite"><p>نفتح المِحبرة…</p></div></main>
+<section class="ask join" id="join" hidden><div class="in"><h2>لتصلكم شَذراتنا في بريدكم..</h2><p>دوّنوا بريدكم، ونرسل لكم كلّ عددٍ فور نشره.. ولكم أن تُلغوا الاشتراك متى شئتم.</p>
+<form id="joinForm" novalidate><label>بريدكم الإلكتروني<input id="joinMail" type="email" dir="ltr" maxlength="120" autocomplete="email" inputmode="email" required></label><label class="trap" aria-hidden="true">الموقع<input id="joinSite" tabindex="-1" autocomplete="off"></label><button class="btn go">اشتركوا</button><p role="status" id="joinSay"></p></form></div></section>
 <section class="ask" id="suggest"><div class="in"><h2>ما بخوالجكم، وتودون أن تنبري محبرتنا عنه..</h2><p>موضوع، بيت شعر، أو اقتباس أثار مخيّلتكم، وكل الاقتراحات تصلنا..</p>
 <form id="askForm"><label>اقتراحكم<textarea id="askText" rows="4" minlength="3" required></textarea></label><label>الاسم (اختياري)<input id="askName" maxlength="60" autocomplete="off"></label><label class="trap" aria-hidden="true">الموقع<input id="askSite" tabindex="-1" autocomplete="off"></label><button class="btn go">إرسال الاقتراح</button><p role="status" id="askSay"></p></form></div></section>
 <footer><div class="in"><span>شَذرات المِحبرة</span><nav id="links" aria-label="حساباتنا"></nav></div></footer>

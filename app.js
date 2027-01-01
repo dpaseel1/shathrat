@@ -110,7 +110,7 @@ function signature() {
   return JSON.stringify([loaded, readOnly, t, cur, pick, size, issues().map(i => [i.id, i.topic, i.date]),
     startOf(issue()), t === 'write' && [ls.get('wide'), all('remarks').filter(r => r.issue === cur).map(r => [r.id, r.state, r.to, r.text]), allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf, c.photo?.length]), sheets().map(s => s.id)],
-    t === 'publish' && [arcOn, get('archive', 'n' + cur)?.pub, allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
+    t === 'publish' && [mailS, arcOn, get('archive', 'n' + cur)?.pub, allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
     t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at, a.pub])],
     readerAsks().length, t === 'asks' && readerAsks().map(x => x.id), (t === 'ideas' || t === 'asks') && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
 }
@@ -160,6 +160,7 @@ function refresh() {
   presence(); paint(); openSuggest();
   if (tab() === 'images' && cur) preview();
   if (tab() === 'archive' || tab() === 'publish') openArchive();
+  if (tab() === 'publish') mailStatus();
   if (tab() === 'archive') loadShots();
 }
 const htmlOf = s => s?.html ?? (s?.text ? richFrom(s.text) : '');
@@ -390,7 +391,47 @@ function publishView() {
     <div class="row"><button data-act="copyTitle">انسخي العنوان</button><button class="main" data-act="copyArticle" ${l.length ? '' : 'disabled'}>انسخي المقال كامل</button>
     ${l.length > 1 ? l.map(s => `<button data-act="copyArticle" data-id="${esc(s.id)}">نص ${esc(penOf(s.by) || 'أنتِ')} فقط</button>`).join('') + `<button class="quiet" data-act="swap">بدّلي الترتيب: ${esc(penOf((i.swap ? l[l.length - 1] : l[0]).by) || 'أنتِ')} أولًا</button>` : ''}</div></section>
   <section><h3>انستغرام</h3><p>كل صور العدد الجاهزة بكل الألوان في ملف واحد، بمقاس ${SIZES[size].name}.</p>
-    <div class="row"><button class="main" data-act="packAll">نزّلي كل الصور</button><button data-act="copyCaption">انسخي نص التعليق</button><button class="quiet" data-go="images">غيّري المقاس</button></div></section></div></div>`;
+    <div class="row"><button class="main" data-act="packAll">نزّلي كل الصور</button><button data-act="copyCaption">انسخي نص التعليق</button><button class="quiet" data-go="images">غيّري المقاس</button></div></section>${mailBox()}</div></div>`;
+}
+// ---------- نشرة البريد من جيميل شذرات ----------
+let mail = null, mailS = null, mailMsg = null, mailAt = 0;
+async function mailStatus(force) {
+  if (!mail || (!force && Date.now() - mailAt < 60000)) return;
+  mailAt = Date.now();
+  try { const r = await mail.call('status'); mailS = r.ok ? r : { err: 1 }; } catch { mailS = { err: 1 }; }
+  if (tab() === 'publish') draw();
+}
+const people = n => n === 1 ? 'مشترك واحد' : n === 2 ? 'مشتركين اثنين' : n < 11 ? `${ar(n)} مشتركين` : `${ar(n)} مشترك`;
+function mailBox() {
+  if (!mail) return '';
+  const id = 'n' + cur, out = get('archive', id)?.pub, m = mailS, j = m?.job;
+  const say = !m ? 'نشوف عدد المشتركين…' : m.err ? 'ما قدرنا نوصل لجيميل شذرات الآن.' : j ? (j.id === id ? `ينرسل الآن: وصل إلى ${ar(j.done)} من ${ar(m.n)}. يكمل بنفسه حتى لو سكّرتي الموقع.` : 'فيه عدد ثاني ينرسل الآن. انتظري لين يخلص.')
+    : m.sent.includes(id) ? 'هذا العدد انرسل للمشتركين.' : m.n ? `عندكم ${people(m.n)}. العدد يوصل كل واحد لحاله من جيميل شذرات.` : window.MAIL_OPEN ? 'ما عندكم مشتركين بعد. خانة الاشتراك موجودة في المدونة.' : 'الإرسال من جيميل شذرات جاهز للتجربة. خانة الاشتراك لسا مخفية عن الناس.';
+  return `<section><h3>نشرة البريد</h3><p>${say}</p>${out ? '' : '<p class="tag">انشري العدد في المدونة أول، عشان تتجهّز رسالته.</p>'}
+    <div class="row"><button class="main" data-act="mailOpen" ${out ? '' : 'disabled'}>شوفي الرسالة</button><button class="quiet" data-act="mailFresh">حدّثي عدد المشتركين</button></div></section>`;
+}
+const MAILERR = { who: 'الإرسال لكما فقط. سجّلي خروج وادخلي مرة ثانية.', busy: 'فيه عدد ينرسل الآن. انتظري لين يخلص.', twice: 'هذا العدد انرسل من قبل، وما ينرسل مرتين.', none: 'ما فيه مشتركين بعد.', full: 'خلص حد جيميل لليوم. جرّبي بكرة.', big: 'الرسالة أكبر من المسموح. قصّري النص أو غيّري صورة الغلاف.' };
+function mailGo(sure) {
+  const can = mailS?.ok && mailS.n && !mailS.job && !mailS.sent.includes(mailMsg.id);
+  $('#postGo').innerHTML = `<button type="button" data-act="mailTest">جرّبيها على إيميلي</button>${!can ? '' : sure ? `<button type="button" class="main" data-act="mailSend">إيه، أرسليها إلى ${people(mailS.n)}</button><button type="button" class="quiet" data-act="mailBack">لا، مو الحين</button>` : '<button type="button" class="main" data-act="mailAsk">أرسليها للمشتركين</button>'}`;
+}
+const mailSay = t => { $('#post p').textContent = t; };
+async function mailOpen() {
+  const a = get('archive', 'n' + cur); if (!a?.pub) return;
+  sync('نجهّز الرسالة…');
+  try { mailMsg = await mailBuild(a, 'https://shathrat101.web.app'); } catch { return toast('ما قدرنا نجهّز الرسالة. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
+  await mailStatus(true);
+  const v = $('#postView'), root = v.shadowRoot || v.attachShadow({ mode: 'open' }); // بعيد عن تنسيق الموقع
+  root.innerHTML = mailMsg.html.replace('cid:head', 'data:image/jpeg;base64,' + mailMsg.head).replace('{{no}}', '#publish');
+  root.querySelectorAll('a').forEach(x => x.addEventListener('click', e => e.preventDefault()));
+  mailSay('هذا شكلها عندهم. الخط داخل الرسالة يختلف من جهاز لجهاز، لأن البريد ما يدعم خطكم.'); mailGo(); $('#post').showModal();
+}
+async function mailDo(a) {
+  $('#postGo').querySelectorAll('button').forEach(b => { b.disabled = true; }); mailSay('نرسل…');
+  let r; try { r = await mail.call(a, mailMsg); } catch { r = { err: 'net' }; }
+  if (a === 'send') await mailStatus(true);
+  mailGo();
+  mailSay(r.ok ? a === 'test' ? 'وصلتك نسخة تجربة على إيميلك. لو ما لقيتيها، شوفي البريد غير المرغوب.' : 'بدأ الإرسال. يكمل بنفسه حتى لو سكّرتي الموقع.' : MAILERR[r.err] || (a === 'test' && r.err === 'net' ? 'انقطع الاتصال وما تأكدنا. شوفي بريدك بعد دقيقة قبل ما تعيدين.' : a === 'send' ? 'ما تأكدنا إن الإرسال بدأ. اضغطي «حدّثي عدد المشتركين» قبل ما تعيدين.' : 'ما انرسلت. تأكدي من الإنترنت وجرّبي مرة ثانية.'));
 }
 async function copy(text, html) {
   try {
@@ -589,6 +630,7 @@ const ACT = {
   arcType(t) { arcType = t; },
   arcPub: id => setPub(id, !get('archive', id).pub),
   toBlog: () => toBlog(),
+  mailOpen, mailFresh: () => mailStatus(true), mailShut: () => $('#post').close(), mailAsk: () => mailGo(true), mailBack: () => mailGo(), mailTest: () => mailDo('test'), mailSend: () => mailDo('send'),
   async arcDel(id) { if (get('archive', id).pub && !await setPub(id, false)) return; reading = ''; drop('archive', id, 'انحذف من الأرشيف'); },
   arcCopy(id) { const h = (get('archive', id).html || '').replace(/⟦\d+⟧/g, ''); return copy(richPlain(h), richClean(h, { out: true })); },
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
@@ -660,6 +702,7 @@ async function boot(hot = {}) {
   const slow = setTimeout(() => loaded || banner('الاتصال بطيء، لسا نحاول نفتح الدفتر…'), 10000);
   const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : null;
   use('downloads')?.then(d => downloads = d);
+  use('mail')?.then(m => { mail = m; if (tab() === 'publish') { mailStatus(); draw(true); } });
   [db, user] = await Promise.all([use('db'), use('user')]);
   uid = (await user?.id()) || 'me';
   if (await user?.can('data.write') === false) { readOnly = true; }

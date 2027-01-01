@@ -95,7 +95,7 @@ const joinLink = () => !C.joinGo ? '' : joinOn() ? `<a class="btn line" href="#j
 function shelf() {
   const x = list.find(y => y.id === C.pin) || list[0], rest = list.filter(y => y !== x), url = x && `/blog/${encodeURIComponent(x.id)}`;
   if (x) {
-    front(x, `<p class="when" data-k="when">${esc([C.when, day(x.date)].filter(Boolean).join('، '))}</p><h2><a href="${url}">${esc(x.title || '')}</a></h2>${x.sub ? `<p class="sub">${esc(x.sub)}</p>` : ''}<p class="lead" hidden></p><div class="row"><a class="btn" href="${url}" data-k="read">${esc(C.read)}</a>${joinLink()}</div>`);
+    front(x, `<p class="when">${[C.when && `<span data-k="when">${esc(C.when)}</span>`, esc(day(x.date))].filter(Boolean).join('، ')}</p><h2><a href="${url}">${esc(x.title || '')}</a></h2>${x.sub ? `<p class="sub">${esc(x.sub)}</p>` : ''}<p class="lead" hidden></p><div class="row"><a class="btn" href="${url}" data-k="read">${esc(C.read)}</a>${joinLink()}</div>`);
     const p = top$.querySelector('.lead');
     if (C.lead) (x.html ? Promise.resolve(x) : one('archive', x.id, 'html')).then(a => { x.html = a?.html || ''; const t = richPlain(richClean(x.html.replace(/⟦\d+⟧/g, ''))).split('\n').map(l => l.trim()).find(l => l.length > 60); if (!t) return; p.textContent = t.length > 170 ? t.slice(0, 170).replace(/\s+\S*$/, '') + '..' : t; p.hidden = false; }).catch(() => {});
   } else top$.hidden = true;
@@ -224,17 +224,32 @@ document.getElementById('askForm').addEventListener('submit', async e => {
 });
 // معاينة صفحة «شكل المدونة»: التعديل يوصل من موقعكما نفسه فقط، والضغط على أي كلام يفتح خانته
 if (PV) {
-  document.body.classList.add('pv'); let was = '';
+  document.body.classList.add('pv'); let was = '', busy = null, held = null;
   addEventListener('message', e => {
     if (e.source !== parent || e.origin !== location.origin || !e.data) return;
+    if (busy) { held = { ...held, ...e.data }; if ('go' in e.data) busy.stop?.(); return; } // ما نعيد الرسم وهي تكتب
+    take(e.data);
+  });
+  const take = data => {
+    const e = { data };
     if (e.data.theme) document.documentElement.dataset.theme = e.data.theme === 'dark' ? 'dark' : 'light';
     if (e.data.go != null) { history.replaceState(null, '', '/blog' + (/^[\w-]{1,60}$/.test(e.data.go) ? '/' + e.data.go : '') + '?preview'); was = ''; }
     if (e.data.site) C = siteClean(e.data.site);
     const now = JSON.stringify([C.pin, C.when, C.read, C.joinGo, C.joinOn, C.lead, C.shelf, C.subs, C.find, C.mins, C.share, C.allBtn, C.prev, C.next, C.kitabhUrl, C.name, Object.entries(C).filter(x => x[0].startsWith('about'))]);
     if (now !== was) { const go = e.data.go != null; was = now; show(go); } else dressUp();
     if (e.data.at) document.querySelector(`[data-k="${CSS.escape(e.data.at)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  });
-  document.addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; e.preventDefault(); e.stopImmediatePropagation(); parent.postMessage({ edit: k }, location.origin); }, true);
+  };
+  const TYPE = Object.fromEntries(SITE_PARTS.flatMap(p => p[2]).map(f => [f[0], f[2]]));
+  document.addEventListener('click', e => {
+    e.preventDefault(); e.stopImmediatePropagation(); if (busy?.contains(e.target)) return; busy?.stop?.();
+    const t = e.target, at = s => t.closest(s), el = at('[data-k]') || at('#front .when')?.querySelector('[data-k]');
+    const k = el?.dataset.k || (at('#front') ? at('h1,h2') ? 'title' : at('.when') && at('#front').querySelector('h1') ? 'meta' : 'front' : at('.body') ? 'body' : at('.shelf') ? 'covers' : at('#join') ? 'joinTitle' : at('#suggest') ? 'askTitle' : at('footer') ? 'foot' : 'page');
+    const r = (el || at('h1,h2') || t).getBoundingClientRect(), spot = el || k === 'title' ? r : { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
+    if (el && isWords(TYPE[k]) && el.tagName !== 'INPUT') {
+      const mine = busy = inlineEdit(el, k, TYPE[k], C[k], v => { C[k] = v; parent.postMessage({ set: k, v }, location.origin); }, () => setTimeout(() => { if (busy !== mine) return; busy = null; const h = held; held = null; if (h) take(h); parent.postMessage({ typed: k }, location.origin); }));
+    }
+    parent.postMessage({ edit: k, spot: { left: spot.left, right: spot.right, top: spot.top, bottom: spot.bottom } }, location.origin);
+  }, true);
   parent.postMessage({ ready: 1 }, location.origin);
 }
 addEventListener('popstate', () => show()); addEventListener('hashchange', () => letter());

@@ -672,10 +672,10 @@ function homeView() {
 }
 
 // ---------- محرّر الشكل: واحد للمدونة وواحد للنشرة، وكل واحد ينحفظ وينتشر لحاله ----------
-const desk = (o) => ({ v: null, was: '', at: 0, sure: false, one: '', page: '', phone: false, night: false, ...o });
+const desk = (o) => ({ v: null, was: '', at: 0, sure: false, page: '', phone: false, night: false, ...o });
 const DESK = {
-  look: desk({ parts: SITE_PARTS, clean: siteClean, doc: 'shots/site', names: { motto: 'العبارة', shelf: 'الأعداد السابقة', join: 'الاشتراك بالبريد', ask: 'الاقتراحات' }, tip: 'اضغطي أي كلام في المعاينة ويفتح لك مكان تعديله. ما يتغيّر شي عند القرّاء لين تنشرين.', done: 'انتشر الشكل الجديد في المدونة', go: 'انشري في المدونة', saved: 'كل شي منشور' }),
-  letter: desk({ parts: MAIL_PARTS, clean: mailClean, doc: 'shots/mail', phone: true, names: { cover: 'الغلاف', hi: 'التحية', sub: 'البيت أو المقدمة', body: 'النص', btn: 'الزر', extra: 'الفقرة الإضافية', sign: 'التوقيع' }, tip: 'اضغطي أي كلام في الرسالة ويفتح لك مكان تعديله. الحفظ ما يرسل شي لأحد.', done: 'انحفظ شكل النشرة', go: 'احفظي النشرة', saved: 'كل شي محفوظ' }),
+  look: desk({ parts: SITE_PARTS, clean: siteClean, doc: 'shots/site', names: { motto: 'العبارة', shelf: 'الأعداد السابقة', join: 'الاشتراك بالبريد', ask: 'الاقتراحات' }, tip: 'اضغطي على أي شي وعدّليه في مكانه. والألوان من أي مساحة فاضية. ما يتغيّر شي عند القرّاء لين تنشرين.', done: 'انتشر الشكل الجديد في المدونة', go: 'انشري في المدونة', saved: 'كل شي منشور' }),
+  letter: desk({ parts: MAIL_PARTS, clean: mailClean, doc: 'shots/mail', phone: true, names: { cover: 'الغلاف', hi: 'التحية', sub: 'البيت أو المقدمة', body: 'النص', btn: 'الزر', extra: 'الفقرة الإضافية', sign: 'التوقيع' }, tip: 'اضغطي على أي شي في الرسالة وعدّليه في مكانه. والألوان من أي مساحة فاضية. الحفظ ما يرسل شي لأحد.', done: 'انحفظ شكل النشرة', go: 'احفظي النشرة', saved: 'كل شي محفوظ' }),
 };
 const D = () => DESK[tab()] || DESK.look;
 const lookDirty = d => d.v && JSON.stringify(d.v) !== d.was;
@@ -688,14 +688,23 @@ function lookFrame(more = {}) {
 const blogged = () => all('archive').filter(a => a.pub && BLOGGED.has(a.type)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 const SAMPLE = { id: 'mithal', title: 'عنوان العدد', sub: 'هنا بيت العدد\nأو مقدمته', date: today(), html: '<p>هنا يطلع نص العدد، وهذا مثال لين ينتشر أول عدد في المدونة.</p><h2>عنوان داخل النص</h2><p>وكل ما غيّرتِ شي في الشكل، تشوفينه هنا.</p>' };
 const letterHtml = (m, night) => m.html.replace('cid:head', 'data:image/jpeg;base64,' + m.head).replaceAll(/\{\{(no|go)\}\}/g, '#').replace(NIGHT, night ? '@media all' : '@media not all') + `<style>:host{background:${night ? '#1f1f1f' : '#fff'}}</style>`; // لون برنامج البريد نفسه، لأن الرسالة بدون خلفية
+let letterBusy = null;
 async function letterDraw() {
+  if (letterBusy?.isConnected) return; letterBusy = null; // ما نعيد الرسم وهي تكتب
   const d = D(), box = main.querySelector('.paper'); if (tab() !== 'letter' || !box || !d.v) return;
   const n = ++letterN, note = d.page === 'hello', a = blogged().find(x => x.id === d.page) || blogged()[0] || SAMPLE;
   let m; try { m = note ? mailHello(d.v, true) : await mailBuild(await withBig(a), 'https://shathrat101.web.app', d.v, true); } catch { return; }
-  if (n !== letterN || !box.isConnected) return;
-  const root = box.shadowRoot || box.attachShadow({ mode: 'open' }); root.innerHTML = letterHtml(m, d.night) + '<style>[data-k]{cursor:pointer}[data-k]:hover{outline:2px dashed currentColor;outline-offset:3px}</style>';
-  $('#letterTop').innerHTML = `<b>${esc(m.from)}</b><span>${esc(m.subject)}</span>${!note && d.v.pre ? `<small>${esc(d.v.pre)}</small>` : ''}`;
-  if (!root.ready) { root.ready = true; root.addEventListener('click', e => { e.preventDefault(); const k = e.target.closest('[data-k]')?.dataset.k; if (k) lookFind(k); }); }
+  if (n !== letterN || !box.isConnected || letterBusy?.isConnected) return;
+  const root = box.shadowRoot || box.attachShadow({ mode: 'open' }); root.innerHTML = letterHtml(m, d.night) + '<style>[data-k]{cursor:pointer}[data-k]:hover,.typing{outline:2px dashed currentColor;outline-offset:3px}.typing{cursor:text}</style>';
+  const say = $('#letterSay'); if (say) say.textContent = `يطلع في البريد: ${m.subject}`; $('#letterTop').hidden = note;
+  if (!root.ready) { root.ready = true; root.addEventListener('click', e => {
+    e.preventDefault(); if (letterBusy?.contains(e.target)) return; letterBusy?.stop?.();
+    const d = D(), t = e.target, el = t.closest('[data-k]'), k = el?.dataset.k || (t.closest('.pp') ? 'page' : 'bg'), fd = lookItem(k), r = el?.getBoundingClientRect() || { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, g = main.querySelector('.glass').getBoundingClientRect();
+    if (el && fd && isWords(fd[2]) && el.tagName !== 'IMG') {
+      const mine = letterBusy = inlineEdit(el, k, fd[2], d.v[k], v => lookSet(k, v), () => setTimeout(() => { if (letterBusy !== mine) return; letterBusy = null; if ((k === 'no' || k === 'from') && !d.v[k].trim()) d.v[k] = fd[3]; lookKeep(); lookFrame(); }));
+    }
+    toolOpen(k, { left: r.left - g.left, right: r.right - g.left, top: r.top - g.top, bottom: r.bottom - g.top });
+  }); }
 }
 async function lookOpen() {
   const t = tab(), d = DESK[t];
@@ -717,17 +726,60 @@ function lookField([k, n, t, , lim]) {
   if (t === 'area' || t === 'long') return `<label>${n}<textarea ${a} rows="${t === 'long' ? 9 : 3}">${esc(v)}</textarea></label>`;
   return `<label>${n}<input ${a} type="text" value="${esc(v)}" ${t === 'url' ? 'dir="ltr"' : ''} autocomplete="off"></label>`;
 }
-const lookOrder = () => { const d = D(), o = d.v.order; return o.map((k, i) => `<li><span>${d.names[k]}</span><button type="button" data-act="lookUp" data-id="${k}" aria-label="ارفعي ${d.names[k]}" ${i ? '' : 'disabled'}>${ico('M10 16V4M5 9l5-5 5 5')}</button><button type="button" data-act="lookDown" data-id="${k}" aria-label="نزّلي ${d.names[k]}" ${i < o.length - 1 ? '' : 'disabled'}>${ico('M10 4v12M5 11l5 5 5-5')}</button></li>`).join(''); };
-const PARTNOTE = { join: () => window.MAIL_OPEN ? '' : 'مخفي عن القرّاء لين تعتمدان فتح الاشتراك. تشوفانه هنا بالمعاينة فقط.', hello: () => `توصل مرة وحدة، أول ما يشترك أحد من المدونة. واللي تضيفينهم بنفسك، تختارين وقتها ترسلينها لهم أو لا.${window.MAIL_OPEN ? '' : ' الإرسال للمشتركين مقفل الآن، وزر التجربة يرسل لك وحدك.'}` };
+// وش يطلع لما تضغطين كل شي في المعاينة. # مكان القسم، و@ ألوان الوضع المعروض
+const TIES = {
+  look: { name: ['flip'], navAbout: ['aboutOn'], navAsk: ['askOn'], title: ['titleSize', 'pin'], front: ['pin', 'lead', 'titleSize', 'c1', 'c2', 'c3', 'cream'], motto: ['mottoOn', '#motto'], shelf: ['cols', 'subs', 'find', '#shelf'], covers: ['cols', 'subs', '#shelf'],
+    ...Object.fromEntries(['Title', 'Text', 'Btn'].flatMap(x => [['join' + x, ['joinOn', '#join']], ['ask' + x, ['askOn', '#ask']]])), foot: ['quill', 'footLine'], footName: ['quill'],
+    ...Object.fromEntries(['kitabh', 'substack', 'instagram', 'whatsapp'].map(x => [x, [x + 'Url']])), ...Object.fromEntries(['Title', 'Head', 'Text', 'Sign'].map(x => ['about' + x, ['aboutOn']])), body: ['bodySize'], meta: ['mins'], page: ['@'] },
+  letter: { headName: ['headOn', 'headPhoto', 'headTitle', 'headDate', 'headPen', 'headH', 'h1', 'h2', 'hInk', '#cover'], headOn: ['hSize', 'hBold', '#cover'], hi: ['#hi'], subOn: ['verse', '#sub'], bodyAll: ['bodyN', 'size', 'lead', 'hSize', 'hBold', 'verse', '#body'], btnText: ['btnOn', 'btnUrl', 'btnR', '#btn'],
+    ...Object.fromEntries(['exTitle', 'exText', 'exLink'].map(x => [x, ['exUrl', '#extra']])), sign: ['#sign'], ...Object.fromEntries(['kitabh', 'substack', 'more'].map(x => [x, [x + 'Url']])), instagramOn: ['instagramUrl'], whatsappOn: ['whatsappUrl'],
+    helloTitle: ['helloOn', 'helloSubject', 'hSize', 'hBold'], helloText: ['helloOn', 'size', 'lead'], helloBtn: ['helloUrl', 'btnR'], page: ['width', 'round', 'bgOn', '@'], bg: ['bgOn', '@'], from: [], subject: [], pre: [] },
+};
+const PAGEPARTS = { look: p => p === 'about' ? ['head', 'about', 'join', 'ask', 'foot'] : p ? ['head', 'issue', 'join', 'ask', 'foot'] : ['head', 'front', 'motto', 'shelf', 'join', 'ask', 'foot'], letter: p => p === 'hello' ? ['hello', 'links', 'foot'] : ['cover', 'text', 'btn', 'extra', 'links', 'foot'] };
+const lookItem = k => D().parts.flatMap(p => p[2]).find(x => x[0] === k), partOf = k => D().parts.find(p => p[2].some(x => x[0] === k));
+const tieOf = k => TIES[tab()][k] || [], tones = () => { const d = D(); return tab() === 'letter' ? Array.from({ length: 8 }, (_, i) => (d.night ? 'n' : 'd') + i) : ['Bg', 'Ink', 'Red', 'Soft'].map(x => (d.night ? 'night' : 'day') + x); };
+const PARTNOTE = { join: () => window.MAIL_OPEN ? '' : 'مخفي عن القرّاء لين تعتمدان فتح الاشتراك. تشوفانه هنا بالمعاينة فقط.', hello: () => 'توصل مرة وحدة للي يشترك بنفسه من المدونة. واللي تضيفينهم أنتِ، تختارين وقتها ترسلينها لهم أو لا.' };
+const TOOLNAME = { title: 'عنوان العدد', front: 'الواجهة', covers: 'الأعداد السابقة', foot: 'الفوتر', body: 'نص العدد', meta: 'سطر التاريخ', page: 'الألوان', bg: 'الخلفية' };
+let tool = null, lookScale = 1; // المفتوح الآن: المفتاح ومكانه
+function toolShut() { tool = null; const b = $('#tool'); if (b) b.hidden = true; }
+const toolRow = k => k[0] === '#' ? (o => { const i = o.indexOf(k.slice(1)); return `<div class="row"><span class="tag">مكانه</span><button type="button" data-act="lookUp" data-id="${k.slice(1)}" aria-label="ارفعيه" ${i ? '' : 'disabled'}>${ico('M10 16V4M5 9l5-5 5 5')}</button><button type="button" data-act="lookDown" data-id="${k.slice(1)}" aria-label="نزّليه" ${i < o.length - 1 ? '' : 'disabled'}>${ico('M10 4v12M5 11l5 5 5-5')}</button></div>`; })(D().v.order) : lookField(lookItem(k));
+function toolOpen(k, spot) {
+  const b = $('#tool'), fd = lookItem(k), typed = fd && isWords(fd[2]) && !['find', 'headName'].includes(k); if (!b) return;
+  const keys = [...new Set([...(fd && !typed ? [k] : []), ...tieOf(k).flatMap(x => x === '@' ? tones() : x)])], part = partOf(keys.find(x => lookItem(x)) || k);
+  if (!keys.length && !(part && part[3] && ['from', 'subject', 'pre'].includes(k))) return toolShut();
+  const inks = keys.filter(x => lookItem(x)?.[2] === 'color'), rest = keys.filter(x => !inks.includes(x)), note = k === 'page' || k === 'bg' ? '' : PARTNOTE[part?.[0]]?.() || (/^(subject|from|pre|btnText|headName)$/.test(k) || part?.[0] === 'extra' ? part[3] : '');
+  tool = { k, spot, keys: keys.filter(x => x[0] !== '#').concat(typed ? k : []) };
+  b.innerHTML = `<div class="row between"><b>${TOOLNAME[k] || part?.[1] || ''}</b><button type="button" class="quiet" data-act="toolShut" aria-label="إغلاق">✕</button></div><div class="form">${note ? `<p class="tag">${note}</p>` : ''}${rest.map(toolRow).join('')}${inks.length ? `<div class="inks">${inks.map(toolRow).join('')}</div><p class="tag" id="lookInk" role="status"></p>` : ''}${tool.keys.length ? '<button type="button" class="quiet" data-act="toolBase">رجّعيه للأصل</button>' : ''}</div>`;
+  toolPlace(); lookIssues(); lookInk();
+}
+// اللي ما له مكان في المعاينة الآن: مخفي، أو فاضي، أو إعداد ما ينشاف
+function toolRest() {
+  const d = D(), t = tab(), root = t === 'look' ? main.querySelector('.look iframe')?.contentDocument : main.querySelector('.paper')?.shadowRoot, b = $('#tool'); if (!root) return;
+  const seen = new Set(t === 'look' ? ['title', 'front', 'page', 'body', 'meta', 'foot'].filter(k => !d.page ? !/body|meta/.test(k) : d.page === 'about' ? /page|foot/.test(k) : k !== 'front') : ['page']);
+  root.querySelectorAll('[data-k]').forEach(e => { if (e.getClientRects().length) seen.add(e.dataset.k); });
+  const near = new Set([...seen].flatMap(k => [k, ...tieOf(k)])), list = d.parts.filter(p => PAGEPARTS[t](d.page).includes(p[0])).map(p => [p, p[2].filter(x => x[2] !== 'color' && !near.has(x[0]) && !(d.page === 'hello' && x[0] === 'why'))]).filter(x => x[1].length);
+  tool = { k: '', rest: true, keys: [] };
+  b.innerHTML = `<div class="row between"><b>اللي ما يبان في المعاينة</b><button type="button" class="quiet" data-act="toolShut" aria-label="إغلاق">✕</button></div><div class="form">${list.map(([p, l]) => `<h3>${p[1]}</h3>${p[3] ? `<p class="tag">${p[3]}</p>` : ''}${l.map(lookField).join('')}`).join('') || '<p class="tag">كل شي في هذه الصفحة باين، اضغطي عليه وعدّليه.</p>'}<h3>النسخة السابقة</h3><p class="tag">إذا ما عجبكم آخر تعديل، ترجعون للشكل اللي قبله.</p><button type="button" data-act="lookBack">افتحي النسخة السابقة</button></div>`;
+  toolPlace(); lookIssues();
+}
+function toolPlace() { // جنب المكان المضغوط بدون ما تغطيه. وبالجوال من تحت
+  const b = $('#tool'), g = main.querySelector('.glass'), s = tool?.spot; b.hidden = false; b.style.cssText = ''; b.scrollTop = 0; if (matchMedia('(max-width:900px)').matches) return;
+  const W = g.clientWidth, H = g.clientHeight, w = b.offsetWidth; if (!s) { b.style.cssText = 'left:12px;top:12px'; return; }
+  const h = Math.min(b.offsetHeight, H - 24), down = s.bottom + 12 + h <= H, up = s.top - 12 - h >= 0;
+  const x = down || up ? (s.left + s.right) / 2 - w / 2 : s.left - w - 16 >= 0 ? s.left - w - 16 : s.right + 16, y = down ? s.bottom + 12 : up ? s.top - 12 - h : H - h - 12;
+  b.style.left = Math.max(12, Math.min(W - w - 12, x)) + 'px'; b.style.top = Math.max(12, Math.min(H - h - 12, y)) + 'px';
+}
+function toolBase() { const d = D(), base = d.clean(), { k, spot, keys } = tool; keys.forEach(x => { d.v[x] = base[x]; }); d.sure = false; lookKeep(); lookFrame(); toolOpen(k, spot); }
+const lookSet = (k, v) => { const d = D(); d.v[k] = v; d.sure = false; lookKeep(); };
 function lookDraw() {
-  const d = D(), letter = tab() === 'letter';
-  main.innerHTML = `<div class="look" data-desk="${tab()}"><div class="desk"><div class="lookbar"><span role="status" id="lookSay"></span><div class="row"><button class="quiet" data-act="lookUndo">تجاهلي</button><button class="main" data-act="lookSave">${d.go}</button></div></div>
+  const d = D(), letter = tab() === 'letter'; tool = null; letterBusy = null;
+  if (innerWidth < 760) d.phone = true;
+  main.innerHTML = `<div class="look" data-desk="${tab()}"><div class="stage"><div class="lookbar"><select id="lookPage" aria-label="المعروض في المعاينة"></select><div class="row"><button data-act="lookPhone" aria-pressed="${d.phone}">جوال</button><button data-act="lookNight" aria-pressed="${d.night}">غامق</button><button data-act="toolRest">اللي ما يبان هنا</button>${letter ? '<button data-act="lookMe">جرّبيها على إيميلي</button>' : ''}</div>
+    <div class="row end"><span role="status" id="lookSay" class="tag"></span><button class="quiet" data-act="lookUndo">تجاهلي</button><button class="main" data-act="lookSave">${d.go}</button></div></div>
     <p class="tag">${d.tip}</p>
-    ${d.parts.map(([k, n, fs, hint]) => { const note = PARTNOTE[k]?.() || hint; return `<details name="look" data-part="${k}" ${d.one === k ? 'open' : ''}><summary>${n}</summary><div class="form ${k === 'ink' ? 'inks' : ''}">${note ? `<p class="tag">${note}</p>` : ''}${fs.map(lookField).join('')}${k === 'ink' ? '<p class="tag" id="lookInk" role="status"></p>' : ''}${k === 'hello' ? `<button type="button" data-act="lookNote" data-id="${k}">أرسليها لي تجربة</button>` : ''}<button type="button" class="quiet" data-act="lookBase" data-id="${k}">رجّعي هذا القسم للأصل</button></div></details>`; }).join('')}
-    <details name="look" data-part="order" ${d.one === 'order' ? 'open' : ''}><summary>ترتيب ${letter ? 'الرسالة' : 'الصفحة'}</summary><ol class="order">${lookOrder()}</ol></details>
-    <details name="look" data-part="back"><summary>النسخة السابقة</summary><div class="form"><p class="tag">إذا ما عجبكم آخر تعديل، ترجعون للشكل اللي قبله.</p><button type="button" data-act="lookBack">افتحي النسخة السابقة</button></div></details></div>
-  <div class="stage"><div class="lookbar"><select id="lookPage" aria-label="المعروض في المعاينة"></select><div class="row">${letter ? '<button data-act="lookMe">جرّبيها على إيميلي</button>' : ''}<button data-act="lookPhone" aria-pressed="${d.phone}">جوال</button><button data-act="lookNight" aria-pressed="${d.night}">غامق</button></div></div>${letter ? '<div id="letterTop"></div><div class="glass"><div class="paper"></div></div>' : '<div class="glass"><iframe title="معاينة المدونة" src="/blog?preview"></iframe></div>'}</div></div>`;
-  lookIssues(); lookBar(); lookInk(); lookFit(); new ResizeObserver(lookFit).observe(main.querySelector('.glass')); if (letter) letterDraw();
+    ${letter ? `<div id="letterTop">${[['from', 'المرسل'], ['subject', 'العنوان'], ['pre', 'سطر المعاينة']].map(([k, n]) => `<label>${n}<input id="lk-${k}" data-lk="${k}" type="text" value="${esc(d.v[k])}" autocomplete="off"></label>`).join('')}<small id="letterSay"></small></div>` : ''}
+    <div class="glass">${letter ? '<div class="paper"></div>' : '<iframe title="معاينة المدونة" src="/blog?preview"></iframe>'}<div id="tool" role="dialog" aria-label="تعديل" hidden></div></div></div></div>`;
+  lookIssues(); lookBar(); lookFit(); new ResizeObserver(lookFit).observe(main.querySelector('.glass')); if (letter) letterDraw();
 }
 function lookIssues() {
   const d = D(); if (!d.v || !main.querySelector('.stage')) return;
@@ -741,7 +793,7 @@ function lookBar() {
 }
 function lookFit() { // شاشة كمبيوتر كاملة تتصغّر لين تدخل في المكان
   const g = main.querySelector('.glass'), f = g?.firstElementChild, d = D(); if (!f || !g.clientWidth) return;
-  const w = d.phone ? 390 : tab() === 'letter' ? 820 : 1280, k = Math.min(1, g.clientWidth / w); f.style.cssText = `width:${w}px;height:${g.clientHeight / k}px;scale:${k};left:${(g.clientWidth - w * k) / 2}px`;
+  const w = d.phone ? 390 : tab() === 'letter' ? 820 : 1280, k = lookScale = Math.min(1, g.clientWidth / w); f.style.cssText = `width:${w}px;height:${g.clientHeight / k}px;scale:${k};left:${(g.clientWidth - w * k) / 2}px`;
 }
 // كلام ما ينقرأ على خلفيته: ننبّه قبل النشر
 function lookInk() {
@@ -757,15 +809,8 @@ function lookEdit(e) {
   if (k.endsWith('Url') && v && !/^https:\/\/[^\s"'<>]+$/.test(v)) { e.setCustomValidity('الرابط يبدأ بـ https://'); return e.reportValidity(); }
   e.setCustomValidity(''); d.v[k] = v; if (e.type === 'range') e.nextElementSibling.textContent = ar(v);
   d.sure = false; lookKeep(); lookInk(); lookFrame();
-  const part = e.closest('details')?.dataset.part; if (tab() === 'letter') lookShow(part === 'hello' ? part : d.page === 'hello' ? /^(ink|links|text|btn)$/.test(part) ? d.page : '' : d.page);
 }
-function lookShow(p) { const d = D(); if (d.page === p) return; d.page = p; $('#lookPage').value = p; lookFrame({ go: p }); }
-function lookFind(k) {
-  const d = D(), part = d.parts.find(p => p[2].some(x => x[0] === k)); if (!part) return;
-  d.one = part[0]; main.querySelectorAll('.desk details').forEach(x => { x.open = x.dataset.part === part[0]; });
-  const i = $('#lk-' + k); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true });
-}
-function lookMove(k, by) { const o = D().v.order, i = o.indexOf(k); [o[i], o[i + by]] = [o[i + by], o[i]]; main.querySelector('.order').innerHTML = lookOrder(); lookKeep(); lookFrame(); }
+function lookMove(k, by) { const d = D(), o = d.v.order, i = o.indexOf(k); [o[i], o[i + by]] = [o[i + by], o[i]]; d.sure = false; lookKeep(); lookFrame(); if (tool?.k) toolOpen(tool.k, tool.spot); }
 async function lookSave() {
   const d = D(), t = tab(), json = JSON.stringify(d.v);
   let old; try { old = await db.get(d.doc); } catch { return toast('ما انحفظ. تأكدي من الإنترنت وجرّبي مرة ثانية.'); }
@@ -797,7 +842,9 @@ async function lookMe() { // اللي في المعاينة، لإيميل ال�
 addEventListener('message', e => {
   const fr = main.querySelector('.look iframe'); if (!fr || e.source !== fr.contentWindow || e.origin !== location.origin) return;
   if (e.data?.ready) return lookFrame({ go: D().page });
-  if (e.data?.edit) lookFind(e.data.edit);
+  if (e.data?.set && isWords(lookItem(e.data.set)?.[2]) && typeof e.data.v === 'string') lookSet(e.data.set, e.data.v);
+  if (e.data?.typed) lookFrame();
+  if (e.data?.edit) { const k = lookScale, l = fr.offsetLeft, s = e.data.spot || {}; toolOpen(e.data.edit, { left: l + s.left * k, right: l + s.right * k, top: s.top * k, bottom: s.bottom * k }); }
 });
 
 // ---------- الأرشيف ----------
@@ -1000,11 +1047,11 @@ const ACT = {
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
   askKeep(id) { const x = get('suggest', id); edit('ideas', rid(), { topic: '', idea: x.text, sadr: '', ajz: '', poet: '', from: x.name || 'بدون اسم', by: uid, first: Date.now(), love: {} }); edit('suggest', id, { gone: true }); draw(true); toast('احتفظنا بالاقتراح'); },
   statFresh: () => statsLoad(true), statRead: () => statRead($('#statText').value), statAdd: statSave, statNo: () => { statNew = null; }, statDel,
-  lookUp: id => lookMove(id, -1), lookDown: id => lookMove(id, 1), lookSave, lookBack, lookNote, lookMe,
+  lookUp: id => lookMove(id, -1), lookDown: id => lookMove(id, 1), lookSave, lookBack, lookMe,
   lookUndo() { D().v = null; ls.set(tab(), ''); lookOpen(); },
-  lookBase(id) { const d = D(), base = d.clean(); d.parts.find(p => p[0] === id)[2].forEach(x => { d.v[x[0]] = base[x[0]]; }); d.one = id; lookDraw(); lookKeep(); },
-  lookPhone() { const d = D(); d.phone = !d.phone; main.querySelector('[data-act=lookPhone]').setAttribute('aria-pressed', d.phone); lookFit(); },
-  lookNight() { const d = D(); d.night = !d.night; main.querySelector('[data-act=lookNight]').setAttribute('aria-pressed', d.night); lookFrame(); },
+  toolShut, toolRest, toolBase,
+  lookPhone() { const d = D(); d.phone = !d.phone; main.querySelector('[data-act=lookPhone]').setAttribute('aria-pressed', d.phone); toolShut(); lookFit(); },
+  lookNight() { const d = D(); d.night = !d.night; main.querySelector('[data-act=lookNight]').setAttribute('aria-pressed', d.night); lookFrame(); if (tool?.k === 'page' || tool?.k === 'bg') toolOpen(tool.k, tool.spot); },
   askDrop: id => drop('suggest', id, 'انحذف الاقتراح'),
   love: id => edit('ideas', id, { love: { ...get('ideas', id).love, [uid]: !get('ideas', id).love?.[uid] } }),
   use(id) { const i = get('ideas', id); newIssue({ kind: i.sadr || i.ajz ? 'bayt' : 'topic', idea: i.idea || '', topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
@@ -1035,6 +1082,8 @@ document.addEventListener('click', async e => {
   else if (p) draw(true);
   else if (act) { b.disabled = ['packAll', 'saveAll', 'backup'].includes(act); try { await ACT[act](id); } finally { b.disabled = false; } draw(); lookBar(); }
 });
+addEventListener('keydown', e => { if (e.key === 'Escape' && tool) toolShut(); });
+document.addEventListener('focusin', e => { if (['lk-from', 'lk-subject', 'lk-pre'].includes(e.target.id)) toolShut(); });
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.dataset.form === 'past') return addPast();
@@ -1065,7 +1114,7 @@ document.addEventListener('input', e => {
 });
 for (const ev of ['pointerover', 'focusin', 'click']) document.addEventListener(ev, e => { const b = e.target.closest?.('[data-tip]'); if (b) $('#statTip').textContent = b.dataset.tip; });
 document.addEventListener('change', e => {
-  if (e.target.id === 'lookPage') { D().page = e.target.value; return lookFrame({ go: D().page }); }
+  if (e.target.id === 'lookPage') { D().page = e.target.value; toolShut(); return lookFrame({ go: D().page }); }
   if (e.target.id === 'statHello') { statNew.hello = e.target.checked; draw(true); return $('#statHello')?.focus(); }
   if (e.target.id === 'statFile') { const f = e.target.files[0]; if (f) f.size > 5e6 ? toast('الملف كبير. اختاري ملف الإيميلات فقط.') : /\.xls$/i.test(f.name) ? toast('هذا ملف Excel قديم. احفظيه بصيغة xlsx أو CSV.') : (/\.xlsx$/i.test(f.name) ? xlsxText(f) : f.text()).then(t => statRead(t, f.name)).catch(() => toast('ما قدرنا نقرأ الملف. جرّبي تحفظينه CSV.')); return; }
   const hj = e.target.closest?.('.hj');

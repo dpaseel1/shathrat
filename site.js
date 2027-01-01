@@ -44,3 +44,18 @@ const MAIL_PARTS = [
 ];
 const MAIL_ORDER = ['cover', 'hi', 'sub', 'body', 'btn', 'extra', 'sign'];
 function mailClean(s) { const m = { ...partsClean(MAIL_PARTS, s), order: orderClean(s?.order, MAIL_ORDER) }; for (const k of ['no', 'from']) if (!m[k].trim()) m[k] = partsClean(MAIL_PARTS)[k]; return m; }
+
+// الكتابة داخل المعاينة نفسها. end تنادى لما تخلص الكتابة
+const isWords = t => t === 'text' || t === 'area' || t === 'long';
+function inlineEdit(el, k, type, v, set, end) {
+  [...el.parentNode.children].forEach(x => { if (x !== el && x.dataset.k === k) x.remove(); }); // الفقرات اللي من خانة وحدة تتعدّل سوا
+  if (el.tagName === 'BUTTON') { const s = document.createElement('span'); for (const a of el.attributes) if (a.name !== 'type') s.setAttribute(a.name, a.value); el.replaceWith(s); el = s; } // الزر ما يقبل المسافات
+  el.textContent = v; el.style.whiteSpace = 'pre-wrap'; el.style.minWidth = '2em'; el.classList.add('typing');
+  try { el.contentEditable = 'plaintext-only'; } catch { el.contentEditable = 'true'; }
+  el.spellcheck = false; el.focus({ preventScroll: true }); const s = getSelection(); s.selectAllChildren(el); s.collapseToEnd();
+  el.addEventListener('input', () => { const t = el.innerText.replace(/\n$/, ''); set(type === 'text' ? t.replace(/\s*\n\s*/g, ' ') : t); });
+  el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter' && type === 'text') { e.preventDefault(); el.blur(); } });
+  el.stop = () => { if (!el.stop) return; el.stop = null; el.contentEditable = 'false'; el.classList.remove('typing'); end(); };
+  el.addEventListener('blur', () => el.stop?.());
+  return el;
+}

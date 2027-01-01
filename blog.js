@@ -15,7 +15,7 @@ let list = null, turn = 0;
 let asking = null;
 const load = () => list ? Promise.resolve(list) : asking ||= ask().finally(() => { asking = null; });
 async function ask() {
-  const select = { fields: ['type', 'title', 'sub', 'date', 'gone'].map(fieldPath => ({ fieldPath })) };
+  const select = { fields: ['type', 'title', 'sub', 'date', 'gone', 'pics', 'social'].map(fieldPath => ({ fieldPath })) };
   const r = await fetch(ROOT + ':runQuery' + KEY, { method: 'POST', body: JSON.stringify({ structuredQuery: { select, from: [{ collectionId: 'archive' }], where: { compositeFilter: { op: 'AND', filters: [
     { fieldFilter: { field: { fieldPath: 'pub' }, op: 'EQUAL', value: { booleanValue: true } } },
     { fieldFilter: { field: { fieldPath: 'type' }, op: 'IN', value: { arrayValue: { values: TYPES.map(stringValue => ({ stringValue })) } } } }] } } } }) });
@@ -30,32 +30,61 @@ async function one(c, id, only) {
   if (!r.ok) throw r.status;
   return flat(await r.json());
 }
+const top$ = document.getElementById('front'), MOTTO = 'لأن الكتابة متنفسٌ وشعور، جمعتنا هذه المساحة الدافئة..';
 function head(small) {
-  document.getElementById('top').classList.toggle('small', small);
   document.getElementById('home').innerHTML = small ? '<p>شَذرات المِحبرة</p>' : '<h1>شَذرات المِحبرة</h1>';
+  if (small) top$.hidden = true;
 }
-function shelf() {
-  el.innerHTML = `${list.length ? '' : '<p>ما نُشر شيء بعد. مرّوا علينا قريبًا.</p>'}
-  <div class="shelf">${list.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><span class="cover">${pic(x.thumb) ? `<img src="${pic(x.thumb)}" alt="">` : `<span class="nopic" aria-hidden="true" data-cover="${esc(x.id)}">ش</span>`}<span class="mast" aria-hidden="true"><span class="nm">شَذرات المِحبرة</span><span class="ln"><span class="tt${(x.title || '').length > 18 ? ' long' : ''}">${esc(x.title || '')}</span><span class="mo">${esc(day(x.date))}</span></span></span></span><p class="tag">${esc(day(x.date))}</p><h2>${esc(x.title || '')}</h2>${x.sub ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>`;
-  // العناوين تطلع أول، والأغلفة تتحمّل لما يوصل لها القارئ
+// صورة العدد الأصلية، بدون بطاقات السوشل ميديا
+const photo = x => (x.pics || []).find(k => !(x.social || []).includes(k));
+const shotOf = async (x, k = photo(x)) => k == null ? '' : x['s' + k] ||= pic((await one('shots', `${x.id}~${+k}`))?.src);
+const minutes = h => Math.max(1, Math.round(richPlain(richClean(h || '')).split(/\s+/).filter(Boolean).length / 180)).toLocaleString('ar-EG');
+function front(x, inner) {
+  top$.innerHTML = `<div class="shotbox" aria-hidden="true"><b>ش</b></div><div class="in">${inner}</div>`;
+  top$.classList.toggle('bare', photo(x) == null); top$.hidden = false;
+  const box = top$.querySelector('.shotbox');
+  shotOf(x).then(s => { if (!s || !box.isConnected) return; const i = new Image(); i.alt = ''; i.src = s; box.replaceChildren(i); }).catch(() => {});
+}
+const card = x => `<span class="cover"><span class="nopic" aria-hidden="true" data-cover="${esc(x.id)}">ش</span><span class="mast" aria-hidden="true"><span class="nm">شَذرات المِحبرة</span><span class="ln"><span class="tt${(x.title || '').length > 18 ? ' long' : ''}">${esc(x.title || '')}</span><span class="mo">${esc(day(x.date))}</span></span></span></span>`;
+// العناوين تطلع أول، والأغلفة تتحمّل لما يوصل لها القارئ. الصورة العريضة ينجاب أصلها عشان ما تطلع مغبّشة
+function covers(root) {
   const see = new IntersectionObserver(es => es.forEach(async e => {
     if (!e.isIntersecting) return; see.unobserve(e.target);
-    const x = list.find(y => y.id === e.target.dataset.cover); if (!x || x.bare) return;
-    try { x.thumb = pic((await one('archive', x.id, 'thumb'))?.thumb); x.bare = !x.thumb; } catch { return; }
-    if (x.thumb) { const i = new Image(); i.alt = ''; i.src = x.thumb; e.target.replaceWith(i); }
+    const x = list.find(y => y.id === e.target.dataset.cover); if (!x) return;
+    try { x.thumb ??= pic((await one('archive', x.id, 'thumb'))?.thumb); } catch { return; }
+    if (!x.thumb) return;
+    const i = new Image(); i.alt = ''; i.src = x.thumb; e.target.replaceWith(i);
+    try { await i.decode(); if (i.naturalWidth > i.naturalHeight) { const s = await shotOf(x); if (s) i.src = s; } } catch {}
   }), { rootMargin: '300px' });
-  el.querySelectorAll('[data-cover]').forEach(c => see.observe(c));
+  root.querySelectorAll('[data-cover]').forEach(c => see.observe(c));
+}
+const joinLink = () => window.MAIL && window.MAIL_OPEN ? '<a class="btn line" href="#join">اشتركوا في النشرة</a>' : /^https:\/\//.test(window.LINKS?.kitabh || '') ? `<a class="btn line" href="${esc(window.LINKS.kitabh)}" target="_blank" rel="noopener">اشتركوا في النشرة</a>` : '';
+function shelf() {
+  const [x, ...rest] = list, url = x && `/blog/${encodeURIComponent(x.id)}`;
+  if (x) {
+    front(x, `<p class="when">العدد الأخير، ${esc(day(x.date))}</p><h2><a href="${url}">${esc(x.title || '')}</a></h2>${x.sub ? `<p class="sub">${esc(x.sub)}</p>` : ''}<p class="lead" hidden></p><div class="row"><a class="btn" href="${url}">اقرؤوا العدد</a>${joinLink()}</div>`);
+    const p = top$.querySelector('.lead');
+    (x.html ? Promise.resolve(x) : one('archive', x.id, 'html')).then(a => { x.html = a?.html || ''; const t = richPlain(richClean(x.html.replace(/⟦\d+⟧/g, ''))).split('\n').map(l => l.trim()).find(l => l.length > 60); if (!t) return; p.textContent = t.length > 170 ? t.slice(0, 170).replace(/\s+\S*$/, '') + '..' : t; p.hidden = false; }).catch(() => {});
+  } else top$.hidden = true;
+  el.innerHTML = `<p class="motto">${MOTTO}</p>${list.length ? '' : '<p>ما نُشر شيء بعد. مرّوا علينا قريبًا.</p>'}${rest.length ? `<h2 class="sec" id="all">الأعداد السابقة</h2>
+  <div class="shelf">${rest.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}">${card(x)}<h3 class="sr">${esc(x.title || '')}، ${esc(day(x.date))}</h3>${x.sub ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>` : ''}`;
+  covers(el);
+  if (location.hash === '#all') document.getElementById('all')?.scrollIntoView();
 }
 function article(a) {
-  const link = (x, w) => x ? `<a class="btn" href="/blog/${encodeURIComponent(x.id)}">${w}: ${esc(x.title || '')}</a>` : '';
   const shot = k => `<img data-shot="${esc(a.id)}~${+k}" alt="${esc(`${a.title}${a.sub ? '، ' + a.sub : ''}`)}">`;
-  const own = (a.pics || []).filter(k => !(a.social || []).includes(k));
+  const own = (a.pics || []).filter(k => !(a.social || []).includes(k)).slice(1); // الأولى صارت صورة الواجهة
   const pics = own.length ? `<div class="pics">${own.map(shot).join('')}</div>` : '';
-  el.innerHTML = `<article class="read"><p class="tag">${esc(day(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}</p><h1>${esc(a.title || '')}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}
-  ${pics}<div class="body">${richLinks(richClean(a.html || '')).replace(/⟦(\d+)⟧/g, (_, k) => shot(k))}</div>
-  <nav class="turn" aria-label="أعداد أخرى"><a class="btn" href="/blog">كل الأعداد</a></nav></article>`;
-  const here = el.querySelector('.turn');
-  load().then(l => { const n = l.findIndex(x => x.id === a.id); if (n >= 0) here.innerHTML = `${link(l[n + 1], 'السابق')}<a class="btn" href="/blog">كل الأعداد</a>${link(l[n - 1], 'التالي')}`; }).catch(() => {});
+  front(a, `<p class="when">${esc(day(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}، قراءة ${minutes(a.html)} د</p><h1>${esc(a.title || '')}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}`);
+  el.innerHTML = `<article class="read">${pics}<div class="body">${richLinks(richClean(a.html || '')).replace(/⟦(\d+)⟧/g, (_, k) => shot(k))}</div></article>
+  <div class="after"><div class="row"><button class="btn" id="share">شاركوا العدد</button>${joinLink().replace(' line', '')}<a class="btn" href="/blog">كل الأعداد</a></div><nav class="turn" aria-label="أعداد أخرى"></nav></div>`;
+  const here = el.querySelector('.turn'), side = (x, w) => x ? `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><p>${w}</p>${card(x)}<span class="sr">${esc(x.title || '')}</span></a>` : '';
+  load().then(l => { const n = l.findIndex(x => x.id === a.id); if (n < 0) return; here.innerHTML = side(l[n + 1], 'العدد السابق') + side(l[n - 1], 'العدد التالي'); covers(here); }).catch(() => {});
+  document.getElementById('share').addEventListener('click', async e => {
+    const url = location.origin + location.pathname, b = e.currentTarget;
+    if (navigator.share) { try { await navigator.share({ title: `${a.title} | شَذرات المِحبرة`, url }); } catch {} return; }
+    try { await navigator.clipboard.writeText(url); b.textContent = 'انتسخ الرابط'; } catch { b.textContent = 'ما انتسخ الرابط'; }
+  });
   el.querySelectorAll('img[data-shot]').forEach(async i => { try { const s = pic((await one('shots', i.dataset.shot))?.src); if (s) return i.src = s; } catch {} i.remove(); });
 }
 // روابط الرسائل: تأكيد الاشتراك وإلغاؤه. المفتاح بعد # فما يوصل لسجلات أحد، والضغطة لازمة عشان فاحص الروابط ما يأكّد بدالهم
@@ -89,7 +118,7 @@ function visit(p) {
 async function show(top) {
   if (letter()) return;
   const me = ++turn, id = decodeURIComponent(location.pathname.replace(/^\/blog\/?/, '').replace(/\/$/, ''));
-  head(!!id);
+  head(!!id); if (top) el.innerHTML = '<p>نفتح المِحبرة…</p>';
   try {
     const more = load(); more.catch(() => {});
     const a = id ? await one('archive', id) : await more && 0;

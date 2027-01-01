@@ -125,7 +125,7 @@ function signature() {
   const t = tab();
   return JSON.stringify([loaded, readOnly, t, cur, pick, size, issues().map(i => [i.id, i.topic, i.date]),
     startOf(issue()), t === 'write' && [ls.get('wide'), side, all('remarks').filter(r => r.issue === cur).map(r => [r.id, r.state, r.to, r.text]), allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
-    t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf, c.photo?.length]), sheets().map(s => s.id)],
+    t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf, c.photo?.length, c.type === 'design' && c.at]), sheets().map(s => s.id)],
     t === 'publish' && [mailS, arcOn, allSheets().map(s => [s.id, s.done, s.pub, penOf(s.by), get('archive', ownId(cur, s.by))?.pub]), issue()?.pub],
     t === 'home' && [arcOn, all('cards').map(c => [c.issue, c.ok]), issues().map(i => [i.id, i.pub, sheetState(i.id), get('archive', ownId(i.id))?.pub])],
     (t === 'stats' || t === 'people') && [statS, statFind, statNew, arcOn, repMode, repKey, repMode && [S.archive.size, S.suggest.size, all('people').map(p => p.pen)]],
@@ -346,7 +346,7 @@ const picked = () => { const l = items(); return l.find(i => i.id === pick) || l
 function imagesView() {
   const it = picked(), K = KINDS[it.kind], c = get('cards', it.id);
   const src = it.kind === 'cover' ? ['issues', cur] : it.kind === 'essay' ? ['sheets', it.id] : ['cards', it.id];
-  const zoomable = it.kind === 'mag' || it.kind === 'essay' && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
+  const zoomable = it.kind === 'mag' || designOf(it) || it.kind === 'essay' && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
   const body = it.kind === 'cover' ? `<label>الموضوع${f('issues', cur, 'topic', 'موضوع العدد')}</label>${startFields().map(([k, l, ph, r]) => `<label>${l}${f('issues', cur, k, ph, { rows: r, label: l })}</label>`).join('')}`
     : it.kind === 'mag' ? `<label>عنوان عددك${f('sheets', mine(), 'title', issue()?.topic || 'عنوان عددك')}</label><div class="fld">تاريخ عددك${ownDateBox()}</div>
       <label>صورة الغلاف<input type="file" id="magPic" accept="image/*"></label>${c?.photo ? `<label>موضع الصورة<input type="range" min="0" max="100" step="1" id="magPos" data-c="cards" data-i="${esc(it.id)}" data-k="pos" aria-label="موضع الصورة"></label><div class="row"><button class="quiet" data-act="magClear" data-id="${esc(it.id)}">شيلي الصورة</button></div>` : '<p class="tag">بدون صورة يطلع الغلاف بالعودي وحرف الشين.</p>'}`
@@ -358,7 +358,42 @@ function imagesView() {
   const chips = l => l.map(i => `<button data-pick="${esc(i.id)}" aria-pressed="${i.id === it.id}">${esc(i.name)}${get('cards', i.id)?.ok ? '<small>جاهزة</small>' : ''}</button>`).join(''), para = FOUR.includes(it.kind), l = items();
   return `<div class="wrap"><div class="kinds"><div role="group" aria-label="الفقرات">${chips(l.filter(i => FOUR.includes(i.kind)))}</div><div role="group" aria-label="صور العدد">${chips(l.filter(i => !FOUR.includes(i.kind)))}</div></div>
   <div class="studio"><div class="form">${body}${zoomable}${'cover essay mag'.includes(it.kind) ? '' : '<p class="tag">للكلمة الغامقة حطّيها بين نجمتين: *كلمة*</p>'}</div>
-  <div><div class="prev" id="prev"></div><div class="bar">${para ? paraBtns(it) : ''}${K.themes.length > 1 ? `<button ${para ? '' : 'class="main"'} data-act="saveAll">احفظي الصور</button>` : ''}<button data-act="copyCard">انسخي النص</button><select id="size" aria-label="مقاس الصورة">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === size ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div></div></div></div>`;
+  <div>${readOnly ? '' : '<button class="main wideBtn" data-act="freeOpen">عدّلي التصميم بحرية</button>'}<div class="prev" id="prev"></div><div class="bar">${para ? paraBtns(it) : ''}${K.themes.length > 1 ? `<button ${para ? '' : 'class="main"'} data-act="saveAll">احفظي الصور</button>` : ''}<button data-act="copyCard">انسخي النص</button><select id="size" aria-label="مقاس الصورة">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === size ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div></div></div></div>`;
+}
+// ---------- التصميم الحر (design.js) ----------
+// التصميم ينحفظ لحاله، وكلامه يبقى من خاناته. والقالب الدائم tpl يمشي على كل عدد ما له تصميم خاص
+const designId = it => `${cur}~design~${it.id.replace(cur + '~', '')}`;
+const designOf = it => designClean(get('cards', designId(it))?.design || get('cards', `tpl~design~${it.kind}`)?.design || '');
+const designKeys = it => it.kind === 'cover' ? ['topic', 'sadr', 'ajz', 'idea', 'poet'] : it.kind === 'mag' ? ['title'] : it.kind === 'essay' ? ['title', 'pen', 'text'] : KINDS[it.kind].fields.map(x => x[0]);
+function designVals(it) { const d = dataOf(it), v = Object.fromEntries(designKeys(it).map(k => [k, d[k] || ''])); if (it.kind === 'mag') v.date = hijri(d.date); if (it.kind === 'essay') { v.title = d.title || d.topic || ''; v.paras = d.paras; v.stamp = d.at || d.text?.length; } return v; }
+function designBase(it, key) { const d = dataOf(it), K = KINDS[it.kind]; return explode(K.spec(d), K.spec({ ...d, ...Object.fromEntries(designKeys(it).map(k => [k, '\u0001' + k])), paras: null }), designVals(it), key, +d.zoom || 1); }
+const picEl = async src => { const i = new Image(); i.src = src; await i.decode(); return i; };
+const designPic = async id => { shotCache[id] ||= safeImg((await db.get('shots/' + id))?.src); return picEl(shotCache[id]); };
+async function designPics(it, d) {
+  const out = {}; await Promise.all([...new Set(d.els.filter(e => e.t === 'img' && e.src).map(e => e.src))].map(async id => { try { out[id] = await designPic(id); } catch {} }));
+  const p = d.els.some(e => e.t === 'photo') && dataOf(it).photo; if (p) try { out.photo = await picEl(p); } catch {} return out;
+}
+/** صور العنصر بكل ألوانه: من تصميمه الحر إذا له تصميم، وإلا من القالب */
+async function pagesOf(it, key) {
+  const K = KINDS[it.kind], d = dataOf(it), D = designOf(it); await artReady;
+  if (D) { await Promise.all([...new Set(D.els.filter(e => e.face).map(e => e.face))].map(f => document.fonts.load(`40px ${FACES[f][1]}`, 'شذرات').catch(() => {}))); const ims = await designPics(it, D), V = designVals(it); return K.themes.map(t => ({ t, pages: designRender(D, t, key, V, ims) })); }
+  const spec = await withPhoto(K.spec(d)); return K.themes.map(t => ({ t, pages: compose(spec, t, key, +d.zoom || 1) }));
+}
+async function designOpen(t) {
+  const it = picked(), K = KINDS[it.kind], id = designId(it), names = Object.fromEntries((K.fields || []).map(([k, l]) => [k, l])); if (readOnly) return;
+  sync('نفتح التصميم…'); await artReady; flushAll();
+  const own = cur, still = () => cur === own, mineToo = it.kind !== 'essay' || get('sheets', it.id)?.by === uid;
+  try { await Free.open({
+    name: it.name, themes: K.themes, theme: K.themes.includes(t) ? t : K.themes[0], size, design: designOf(it), original: key => designClean(designBase(it, key)), vals: () => designVals(it), say: toast,
+    label: f => names[f] || { topic: 'الموضوع', title: 'العنوان', sadr: 'صدر البيت', ajz: 'عجز البيت', idea: 'البداية', poet: 'الشاعر أو المصدر', pen: 'اسم الكاتبة', date: 'التاريخ', text: 'نص العدد', pageno: 'رقم الصفحة' }[f] || 'نص',
+    can: f => designKeys(it).includes(f) && f !== 'text' && !(it.kind === 'essay' && (f === 'pen' || !mineToo)),
+    set: (f, v) => { if (!still()) return; if (it.kind === 'cover') edit('issues', cur, { [f]: v }, 500); else if (it.kind === 'mag') edit('sheets', mine(), { title: v }, 500); else edit(it.kind === 'essay' ? 'sheets' : 'cards', it.id, { [f]: v }, 500); },
+    pic: designPic, pics: d => designPics(it, d), setPhoto,
+    putPic: async file => { let max = 1600; const png = /png|webp|svg/.test(file.type); let src = await shrink(file, max, .86, png); while (src.length > 880000 && max > 500) src = await shrink(file, max -= 250, .82, png && max > 900); const k = `d-${rid()}`; await db.doc('shots/' + k).set({ src, pub: false }); shotCache[k] = src; return { id: k, img: await picEl(src) }; },
+    save: design => { if (still()) edit('cards', id, { design, issue: cur, by: uid, type: 'design' }); }, template: design => edit('cards', `tpl~design~${it.kind}`, { design, issue: 'tpl', by: uid, type: 'design' }),
+    shot: async (l, th) => { const files = await Promise.all(l.map(async (c, j) => ({ name: shotName(it, th, j, l.length), blob: await blobOf(c), canvas: c }))); if (files.length === 1) await save(files[0].name, files[0].blob, files[0].canvas); else await save(`${fname(it.name)}.zip`, await zip(files)); },
+    done: () => draw(true),
+  }); } catch (e) { console.error(e); toast('ما قدرنا نفتح التصميم. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
 }
 let pt, shots = [];
 function preview() {
@@ -366,13 +401,12 @@ function preview() {
   pt = setTimeout(async () => {
     await artReady;
     const box = $('#prev'); if (!box) return;
-    const it = picked(), K = KINDS[it.kind], d = dataOf(it);
-    const spec = await withPhoto(K.spec(d)); if ($('#prev') !== box || picked().id !== it.id) return;
-    shots = K.themes.map(t => ({ t, pages: compose(spec, t, size, +d.zoom || 1) }));
+    const it = picked(), made = await pagesOf(it, size); if ($('#prev') !== box || picked().id !== it.id) return;
+    shots = made;
     box.replaceChildren(...shots.map((s, i) => {
       const g = document.createElement('figure');
       s.pages.forEach((c, j) => {
-        c.setAttribute('role', 'img'); c.setAttribute('aria-label', `${it.name}، ${THEMES[s.t].name}`);
+        c.setAttribute('role', 'button'); c.tabIndex = 0; c.dataset.free = s.t; c.setAttribute('aria-label', `عدّلي تصميم ${it.name}، ${THEMES[s.t].name}`);
         const cap = document.createElement('figcaption');
         cap.innerHTML = `<span>${THEMES[s.t].name}${s.pages.length > 1 ? ' ' + ar(j + 1) : ''}</span><button data-act="saveOne" data-id="${i}.${j}">حفظ الصورة</button>`;
         g.append(c, cap);
@@ -400,11 +434,7 @@ async function imagesOf(list) {
   await artReady;
   const files = [];
   for (const it of list) {
-    const K = KINDS[it.kind], d = dataOf(it), spec = await withPhoto(K.spec(d));
-    for (const t of K.themes) {
-      const ps = compose(spec, t, size, +d.zoom || 1);
-      for (let j = 0; j < ps.length; j++) files.push({ name: shotName(it, t, j, ps.length), blob: await blobOf(ps[j]), canvas: ps[j] });
-    }
+    for (const { t, pages } of await pagesOf(it, size)) for (let j = 0; j < pages.length; j++) files.push({ name: shotName(it, t, j, pages.length), blob: await blobOf(pages[j]), canvas: pages[j] });
   }
   return files;
 }
@@ -1033,10 +1063,10 @@ function loadShots() {
     if (shotCache[id]) e.src = shotCache[id]; else e.alt = 'ما تحمّلت الصورة';
   });
 }
-async function shrink(file, max, q) {
+async function shrink(file, max, q, clear) {
   const b = await createImageBitmap(file), k = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement('canvas');
-  c.width = b.width * k; c.height = b.height * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', q);
+  c.width = b.width * k; c.height = b.height * k; const x = c.getContext('2d'); if (!clear) { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(b, 0, 0, c.width, c.height);
+  return clear ? c.toDataURL('image/webp', q) : c.toDataURL('image/jpeg', q); // الشفافة تبقى شفافة
 }
 // الصور تتغير صلاحيتها مع العدد: تنفتح قبله، وتنقفل بعده
 const shotIds = a => [...new Set([...(a.pics || []).filter(n => !a.social?.includes(n)), ...[...(a.html || '').matchAll(/⟦(\d+)⟧/g)].map(m => +m[1]), ...(a.og ? ['og'] : [])])].map(n => `shots/${a.id}~${n}`);
@@ -1146,6 +1176,7 @@ const drop = (c, id, msg) => { edit(c, id, { gone: true }); draw(true); toast(ms
 
 let delSure = '';
 const ACT = {
+  freeOpen: () => designOpen(),
   oldsOpen, oldBack: i => oldBack(+i), oldsShut: () => $('#olds').close(), backup,
   new: () => newIssue(),
   done() {
@@ -1229,6 +1260,7 @@ document.addEventListener('click', async e => {
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && tool) toolShut(); });
 document.addEventListener('mousedown', e => { const f = e.target.closest?.('.words') && e.target.closest('.fld')?.querySelector('input'); if (f && f !== document.activeElement) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }); // الدالة تروح للخانة اللي قائمتها انفتحت
+for (const ev of ['click', 'keydown']) document.addEventListener(ev, e => { const c = e.target.closest?.('canvas[data-free]'); if (c && (ev === 'click' || e.key === 'Enter')) designOpen(c.dataset.free); });
 document.addEventListener('focusin', e => { if (['lk-from', 'lk-subject', 'lk-pre', 'lk-noName'].includes(e.target.id)) toolShut(); });
 document.addEventListener('submit', e => {
   e.preventDefault();

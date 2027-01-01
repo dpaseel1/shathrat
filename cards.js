@@ -67,7 +67,7 @@ function layout(x, spec, s, W) {
   for (const b of spec.blocks) {
     if (!b.paras?.length && !(b.text || '').trim()) continue;
     const size = b.size * s, face = b.face || FACE, lh = size * (b.lh || 1.34);
-    const width = b.right ? W - b.pad : Math.min(W - (b.pad || 240), 1300);
+    const width = b.width || (b.right ? W - b.pad : Math.min(W - (b.pad || 240), 1300));
     x.font = `${size}px ${face}`;
     const sp = x.measureText(' ').width;
     if (rows.length) rows.push({ gap: (b.gap ?? 40) * s });
@@ -77,6 +77,7 @@ function layout(x, spec, s, W) {
       let line = [], lw = 0;
       const push = last => { if (line.length) rows.push({ b, size, face, h: lh * Math.max(...line.map(w => (w.z || 1) * k), k === 1 && line.every(w => w.z < 1) ? 1 : 0), line, lw, sp, last, width, align: P?.align, k }); };
       for (const w of P ? styled(P.runs) : words(par)) {
+        if (b.all) for (const q in b.all) if (b.all[q]) w[q] = true;
         w.fs = size * k * (w.z || 1); x.font = `${w.i ? 'italic ' : ''}${w.fs}px ${face}`;
         w.w = x.measureText(w.t).width;
         if (line.length && lw + sp + w.w > width) { push(false); line = []; lw = 0; }
@@ -107,7 +108,7 @@ function paginate(rows, avail) {
 function drawRow(x, r, y, W, t) {
   const { b, size, line, sp } = r;
   x.font = `${size}px ${r.face}`;
-  x.fillStyle = x.strokeStyle = b.sub ? t.sub : t.ink;
+  x.fillStyle = x.strokeStyle = b.ink || (b.sub ? t.sub : t.ink);
   x.lineWidth = size * .035; x.lineJoin = 'round';
   x.direction = 'rtl'; x.textAlign = 'right';
   const al = r.align && r.align !== 'justify' ? r.align : b.align;
@@ -118,7 +119,7 @@ function drawRow(x, r, y, W, t) {
   let px = al === 'right' ? W - right : al === 'left' ? side + full : W / 2 + full / 2;
   const base = y + r.h * .7;
   if (!just && (r.k || 1) === 1 && !line.some(w => w.b || w.i || w.u || w.s || w.c || w.m || w.z)) return x.fillText(line.map(w => w.t).join(' '), px, base);
-  const base0 = b.sub ? t.sub : t.ink;
+  const base0 = b.ink || (b.sub ? t.sub : t.ink);
   line.forEach((w, i) => {
     const next = line[i + 1], fs = w.fs || size, run = k => w.w + (next && next[k] === w[k] ? gap + 1 : 0);
     if (w.m) { x.fillStyle = w.m; const l = run('m'); x.fillRect(px - l - 5, base - fs * .82, l + 10, fs * 1.18); }

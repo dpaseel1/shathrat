@@ -3,7 +3,7 @@
     {
       "site": "shathrat101",
       "public": "dist",
-      "predeploy": "mkdir -p dist/og && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js theme.js site.js mail.js hail.woff instagram.png whatsapp.png dist/ && cp og-blog.jpg dist/og/blog.jpg && node tools/pages.mjs",
+      "predeploy": "mkdir -p dist/og && cp index.html assets.js cards.js design.js rich.js config.js backend.js app.js blog.html blog.js theme.js site.js mail.js hail.woff instagram.png whatsapp.png dist/ && cp og-blog.jpg dist/og/blog.jpg && node tools/pages.mjs",
       "headers": [
         {
           "source": "**",

@@ -34,10 +34,11 @@ function doPost(e) {
     if (q.a === 'note') { // تجربة الترحيب: للكاتبة نفسها فقط
       if (!fine(q.m)) return reply({ err: 'what' });
       if (MailApp.getRemainingDailyQuota() < 1) return reply({ err: 'full' });
-      note(me, Object.assign({}, q.m, { subject: 'تجربة: ' + q.m.subject }), SITE + '/blog', SITE + '/blog'); return reply({ ok: true, to: me });
+      note(me, Object.assign({}, q.m, { subject: 'تجربة: ' + q.m.subject }), SITE + '/blog', SITE + '/blog', q.name); return reply({ ok: true, to: me });
     }
     if (q.a === 'stats') return reply(stats());
     if (q.a === 'add') return reply(add(q));
+    if (q.a === 'name') return reply(rename(q));
     if (q.a === 'del') return reply(del(q));
     return reply({ err: 'what' });
   } catch (x) { console.error(x); return reply({ err: 'fail' }); }
@@ -52,15 +53,20 @@ function writer(token) {
 }
 
 // ---------- الحفظ ----------
-// كل مشترك خانة: s:المفتاح = [الإيميل، الحالة، منذ، آخر عدد]
-const row = (k, v) => { const [email, state, since, last] = JSON.parse(v); return { key: k.slice(2), email: email, state: state, since: since, last: last }; };
+// كل مشترك خانة: s:المفتاح = [الإيميل، الحالة، منذ، آخر عدد، الاسم]
+const row = (k, v) => { const [email, state, since, last, name] = JSON.parse(v); return { key: k.slice(2), email: email, state: state, since: since, last: last, name: name || '' }; };
 const rows = () => { const all = props().getProperties(); return Object.keys(all).filter(k => k.slice(0, 2) === 's:').map(k => row(k, all[k])); };
-const put = r => props().setProperty('s:' + r.key, JSON.stringify([r.email, r.state, r.since, r.last]));
+const put = r => props().setProperty('s:' + r.key, JSON.stringify([r.email, r.state, r.since, r.last, r.name || '']));
 const drop = r => props().deleteProperty('s:' + r.key);
 function locked(f) {
   const l = LockService.getScriptLock(); l.waitLock(20000);
   try { return f(); } finally { l.releaseLock(); }
 }
+
+// الاسم حروف عربية فقط، كلمة أو كلمتين. كذا ما يقدر أحد يدس رابط أو إعلان في رسالة ترحيب
+const nameOf = t => { const n = String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); return n.length <= 24 && /^[\u0621-\u063a\u0641-\u0652]{2,}( [\u0621-\u063a\u0641-\u0652]{2,})?$/.test(n) ? n : ''; };
+// {{name|البديل}} تتعبّى باسم القارئ، وإذا ما عندنا اسمه بالبديل
+const named = (t, name) => t.replace(/\{\{name(?:\|([^{}|]{0,300}))?\}\}/g, (_, d) => nameOf(name) || d || 'صديقنا');
 
 // ---------- الاشتراك ----------
 function join(q) {
@@ -68,6 +74,7 @@ function join(q) {
   if (q.site) return { ok: true }; // خانة مخفية، ما يعبّيها إلا برنامج
   const email = String(q.email || '').trim().toLowerCase();
   if (email.length > 120 || !MAIL_OK.test(email)) return { err: 'email' };
+  const name = nameOf(q.name); if (q.name && !name) return { err: 'name' };
   const out = locked(() => {
     const now = Date.now(), all = rows();
     const old = all.find(r => r.email === email);
@@ -76,7 +83,7 @@ function join(q) {
     const day = Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd'), c = JSON.parse(props().getProperty('joins') || '{}'), n = c.day === day ? c.n : 0;
     if (n >= DAILY || (!old && all.length >= MOST)) return { err: 'full' };
     props().setProperty('joins', JSON.stringify({ day: day, n: n + 1 }));
-    const r = { key: old ? old.key : newKey(), email: email, state: ON, since: now, last: '' };
+    const r = { key: old ? old.key : newKey(), email: email, state: ON, since: now, last: '', name: name || (old ? old.name : '') };
     put(r); return { fresh: r };
   });
   if (out && out.err) return out;
@@ -88,7 +95,7 @@ function welcome(r) {
   try { const d = OPEN && design(); if (d && d.on === true && hearty(d.hello) && MailApp.getRemainingDailyQuota() > KEEP) greet(r, d.hello); } catch (x) { console.error(x); }
 }
 const hearty = m => fine(m) && m.html.indexOf('{{no}}') > 0;
-const greet = (r, m) => note(r.email, m, SITE + '/blog?from=mail', SITE + '/blog#no=' + r.key);
+const greet = (r, m) => note(r.email, m, SITE + '/blog?from=mail', SITE + '/blog#no=' + r.key, r.name);
 const byKey = k => { const v = /^[0-9a-f]{64}$/.test(k || '') && props().getProperty('s:' + k); return v ? row('s:' + k, v) : null; };
 function confirm(q) { // لروابط التأكيد القديمة فقط. الاشتراك الآن مباشر
   let fresh = null;
@@ -111,9 +118,9 @@ function design() {
 }
 const fine = m => !!m && typeof m.subject === 'string' && !!m.subject.trim() && m.subject.length < 250 && typeof m.html === 'string' && m.html.length > 50 && m.html.length < 100000 && typeof m.text === 'string' && m.text.length < 50000;
 const sender = m => (typeof m.from === 'string' && m.from.replace(/[\r\n<>"]/g, '').trim().slice(0, 80)) || NAME;
-function note(to, m, go, no) {
-  const fill = t => t.split('{{go}}').join(go).split('{{no}}').join(no);
-  MailApp.sendEmail({ to: to, name: sender(m), subject: m.subject, body: fill(m.text), htmlBody: fill(m.html) });
+function note(to, m, go, no, name) {
+  const fill = t => named(t, name).split('{{go}}').join(go).split('{{no}}').join(no);
+  MailApp.sendEmail({ to: to, name: sender(m), subject: named(m.subject, name), body: fill(m.text), htmlBody: fill(m.html) });
 }
 const leave = q => locked(() => { const r = byKey(q.key); if (r) { drop(r); if (r.state === ON) props().setProperty('gone', String(+(props().getProperty('gone') || 0) + 1)); } return { ok: true }; }); // ينحذف إيميله بالكامل
 
@@ -135,7 +142,7 @@ function opened(id) {
 }
 function stats() {
   const all = props().getProperties(), part = (p, f) => Object.fromEntries(Object.keys(all).filter(k => k.slice(0, 2) === p).map(k => [k.slice(2), f(all[k])])), r = rows();
-  return { ok: true, days: part('d:', JSON.parse), pages: part('v:', JSON.parse), opens: part('o:', Number), sent: sentIds(), gone: +(all.gone || 0), wait: r.filter(x => x.state === WAIT).length, people: r.filter(x => x.state === ON).map(x => [x.email, x.since]) };
+  return { ok: true, days: part('d:', JSON.parse), pages: part('v:', JSON.parse), opens: part('o:', Number), sent: sentIds(), gone: +(all.gone || 0), wait: r.filter(x => x.state === WAIT).length, people: r.filter(x => x.state === ON).map(x => [x.email, x.since, x.name]) };
 }
 // مشتركون تضيفهم الكاتبتان من كتابة وسبستاك. ما ينرسل لهم ترحيب إلا إذا اختارته الكاتبة، وللجدد فقط
 const MAIL_OK = /^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
@@ -143,20 +150,25 @@ function add(q) {
   if (!Array.isArray(q.list) || q.list.length > 2000 || (q.hello && !hearty(q.hello))) return { err: 'what' };
   const fresh = [], left = q.hello ? MailApp.getRemainingDailyQuota() - KEEP : 0;
   const out = locked(() => {
-    const have = {}, r = rows(), now = Date.now(), out = {}; let n = 0, old = 0, bad = 0, full = 0; r.forEach(x => { have[x.email] = x; });
+    const have = {}, r = rows(), now = Date.now(), out = {}; let n = 0, old = 0, bad = 0, full = 0, names = 0; r.forEach(x => { have[x.email] = x; });
     q.list.forEach(e => {
-      const email = String(e).trim().toLowerCase(), h = have[email];
+      const two = Array.isArray(e), email = String(two ? e[0] : e).trim().toLowerCase(), name = two ? nameOf(e[1]) : '', h = have[email];
       if (email.length > 120 || !MAIL_OK.test(email)) return bad++;
-      if (h && h.state === ON) return old++;
+      if (h && h.state === ON) { old++; if (name && !h.name) { h.name = name; out['s:' + h.key] = JSON.stringify([email, ON, h.since, h.last, name]); names++; } return; } // الموجود نكمّل اسمه إذا ناقص
       if (!h && r.length + n >= MOST) return full++;
-      const k = h ? h.key : newKey(); out['s:' + k] = JSON.stringify([email, ON, now, '']); have[email] = { key: k, state: ON }; fresh.push({ key: k, email: email }); n++;
+      const k = h ? h.key : newKey(); out['s:' + k] = JSON.stringify([email, ON, now, '', name]); have[email] = { key: k, state: ON, since: now, last: '', name: name }; fresh.push({ key: k, email: email, name: name }); n++;
     });
     if (q.hello && n > left) return { err: 'many', left: Math.max(0, left) }; // ما نضيف أحد قبل ما نتأكد إن الترحيب يكفيهم كلهم
-    if (n) props().setProperties(out);
-    return { ok: true, n: n, old: old, bad: bad, full: full };
+    if (n || names) props().setProperties(out);
+    return { ok: true, n: n, names: names, old: old, bad: bad, full: full };
   });
   if (out.ok && q.hello) { out.hi = 0; fresh.forEach(r => { try { greet(r, q.hello); out.hi++; } catch (x) { console.error(x); } }); }
   return out;
+}
+// الاسم تعدّله الكاتبتان فقط، وفاضي يعني بدون اسم
+function rename(q) {
+  const name = nameOf(q.name); if (q.name && !name) return { err: 'name' };
+  return locked(() => { const r = rows().find(x => x.email === String(q.email || '')); if (!r) return { err: 'old' }; r.name = name; put(r); return { ok: true, name: name }; });
 }
 const del = q => locked(() => { const r = rows().find(x => x.email === String(q.email || '')); if (r) drop(r); return { ok: true }; });
 
@@ -171,15 +183,16 @@ function status() {
 function check(q) {
   return typeof q.id === 'string' && /^[\w-]{1,60}$/.test(q.id) && typeof q.subject === 'string' && q.subject.trim() && q.subject.length < 250 && typeof q.html === 'string' && q.html.length < 400000 && q.html.indexOf('{{no}}') > 0 && typeof q.text === 'string' && q.text.length < 400000 && (q.head ? /^[A-Za-z0-9+/=]{100,900000}$/.test(q.head) : q.html.indexOf('cid:head') < 0);
 }
-function post(to, m, no) {
-  const o = { to: to, name: sender(m), subject: m.subject, body: m.text.split('{{no}}').join(no), htmlBody: m.html.split('{{no}}').join(no) };
+function post(to, m, no, name) {
+  const fill = t => named(t, name).split('{{no}}').join(no);
+  const o = { to: to, name: sender(m), subject: named(m.subject, name), body: fill(m.text), htmlBody: fill(m.html) };
   if (m.head) o.inlineImages = { head: Utilities.newBlob(Utilities.base64Decode(m.head), 'image/jpeg', 'shathrat.jpg') };
   MailApp.sendEmail(o);
 }
 function test(q, me) {
   if (!check(q)) return { err: 'what' };
   if (MailApp.getRemainingDailyQuota() < 1) return { err: 'full' };
-  post(me, { from: q.from, subject: 'تجربة: ' + q.subject, html: q.html, text: q.text, head: q.head }, SITE + '/blog'); return { ok: true, to: me };
+  post(me, { from: q.from, subject: 'تجربة: ' + q.subject, html: q.html, text: q.text, head: q.head }, SITE + '/blog', q.name); return { ok: true, to: me };
 }
 function send(q) {
   if (!check(q)) return { err: 'what' };
@@ -244,7 +257,7 @@ function deliver(start) {
     const more = locked(() => {
       const r = rows().find(x => x.state === ON && x.last !== j.id); if (!r) return false;
       r.last = j.id; put(r); // قبل الإرسال، عشان ما توصله مرتين لو انقطع
-      try { post(r.email, withPixel, SITE + '/blog#no=' + r.key); } catch (x) { console.error(x); j.bad = (j.bad || 0) + 1; set('job', j); }
+      try { post(r.email, withPixel, SITE + '/blog#no=' + r.key, r.name); } catch (x) { console.error(x); j.bad = (j.bad || 0) + 1; set('job', j); }
       return true;
     });
     if (!more) break;

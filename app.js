@@ -14,7 +14,7 @@ S.suggest = new Map(); // اقتراحات القراء من المدونة
 const pend = {};                                                // تعديلات ما انحفظت بعد
 // أربعة أماكن بس. وصفحات العدد الثلاث خطوات تطلع لما ينفتح عدد
 const PLACES = [['الأعداد', 'M4 3h9l3 3v11H4zM7 8h6M7 11h6M7 14h3', ['home', 'archive']], ['الأفكار', 'M10 3a5 5 0 0 1 3 9v2H7v-2a5 5 0 0 1 3-9zM8 17h4', ['ideas', 'asks']], ['المدونة', 'M3 4h14v12H3zM3 8h14M8 8v8', ['look', 'stats']], ['النشرة', 'M3 5h14v10H3zM3 6l7 5 7-5', ['letter', 'people']]];
-const TABS = { home: 'الحالية', archive: 'السابقة', write: 'الكتابة', images: 'الفقرات والصور', publish: 'النشر', ideas: 'أفكارنا', asks: 'من القرّاء', look: 'الشكل والكلام', stats: 'الأرقام', letter: 'الشكل والكلام', people: 'المشتركون' };
+const TABS = { home: 'الحالية', archive: 'السابقة', write: 'الكتابة', images: 'الفقرات والصور', publish: 'النشر', ideas: 'أفكارنا', asks: 'من القرّاء', look: 'تعديل المدونة', stats: 'الأرقام', letter: 'تعديل النشرة', people: 'المشتركون' };
 const ISSUE_TABS = ['write', 'images', 'publish'];
 const DESKS = ['look', 'letter'];
 const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
@@ -584,8 +584,8 @@ function homeView() {
 // ---------- محرّر الشكل: واحد للمدونة وواحد للنشرة، وكل واحد ينحفظ وينتشر لحاله ----------
 const desk = (o) => ({ v: null, was: '', at: 0, sure: false, one: '', page: '', phone: false, night: false, ...o });
 const DESK = {
-  look: desk({ parts: SITE_PARTS, clean: siteClean, doc: 'shots/site', names: { motto: 'العبارة', shelf: 'الأعداد السابقة', join: 'الاشتراك بالبريد', ask: 'الاقتراحات' }, tip: 'اضغطي أي كلام في المعاينة ويفتح لك مكان تعديله. ما يتغيّر شي عند القرّاء لين تنشرين.', done: 'انتشر الشكل الجديد في المدونة', go: 'انشري التعديلات', saved: 'كل شي منشور' }),
-  letter: desk({ parts: MAIL_PARTS, clean: mailClean, doc: 'shots/mail', phone: true, names: { cover: 'الغلاف', hi: 'التحية', sub: 'البيت أو المقدمة', body: 'النص', btn: 'الزر', extra: 'الفقرة الإضافية', sign: 'التوقيع' }, tip: 'اضغطي أي كلام في الرسالة ويفتح لك مكان تعديله. الحفظ ما يرسل شي لأحد.', done: 'انحفظ شكل النشرة', go: 'احفظي التعديلات', saved: 'كل شي محفوظ' }),
+  look: desk({ parts: SITE_PARTS, clean: siteClean, doc: 'shots/site', names: { motto: 'العبارة', shelf: 'الأعداد السابقة', join: 'الاشتراك بالبريد', ask: 'الاقتراحات' }, tip: 'اضغطي أي كلام في المعاينة ويفتح لك مكان تعديله. ما يتغيّر شي عند القرّاء لين تنشرين.', done: 'انتشر الشكل الجديد في المدونة', go: 'انشري في المدونة', saved: 'كل شي منشور' }),
+  letter: desk({ parts: MAIL_PARTS, clean: mailClean, doc: 'shots/mail', phone: true, names: { cover: 'الغلاف', hi: 'التحية', sub: 'البيت أو المقدمة', body: 'النص', btn: 'الزر', extra: 'الفقرة الإضافية', sign: 'التوقيع' }, tip: 'اضغطي أي كلام في الرسالة ويفتح لك مكان تعديله. الحفظ ما يرسل شي لأحد.', done: 'انحفظ شكل النشرة', go: 'احفظي النشرة', saved: 'كل شي محفوظ' }),
 };
 const D = () => DESK[tab()] || DESK.look;
 const lookDirty = d => d.v && JSON.stringify(d.v) !== d.was;

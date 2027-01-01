@@ -1,13 +1,13 @@
 // رسالة العدد: رأس مرسوم بخط شذرات (البريد ما يدعم الخطوط الخاصة)، وتحته النص بالتنسيق نفسه.
 let headWas = '', headOut = '';
 async function mailHead(a, m) {
-  const key = JSON.stringify([a.id, a.title, a.date, a.pen, a.thumb?.length, m.headPen, m.headPhoto, m.headName, m.headTitle, m.headDate, m.headH, m.h1, m.h2, m.hInk]); if (key === headWas) return headOut;
+  const key = JSON.stringify([a.id, a.title, a.date, a.pen, (a.big || a.thumb)?.length, a.pos, m.headPen, m.headPhoto, m.headName, m.headTitle, m.headDate, m.headH, m.h1, m.h2, m.hInk]); if (key === headWas) return headOut;
   await artReady;
   const W = 1200, H = m.headH * 10, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W; c.height = H; x.direction = 'rtl';
   const F = 'Hail, serif', put = (t, z, px, y, col, al) => { x.font = `${z}px ${F}`; x.fillStyle = col; x.textAlign = al; x.fillText(t, px, y); };
-  const { img } = a.thumb && m.headPhoto ? await withPhoto({ photo: a.thumb }) : {};
+  const { img } = (a.big || a.thumb) && m.headPhoto ? await withPhoto({ photo: a.big || a.thumb }) : {};
   if (img) {
-    fillPhoto(x, img, W, H, 40);
+    fillPhoto(x, img, W, H, a.pos ?? 40);
     const s = x.createLinearGradient(0, 0, 0, H); [[0, 'e6'], [.3, '99'], [.55, '66'], [1, 'f2']].forEach(([p, o]) => s.addColorStop(p, m.h2 + o)); x.fillStyle = s; x.fillRect(0, 0, W, H);
   } else {
     const g = x.createLinearGradient(W * .7, 0, W * .3, H); g.addColorStop(0, m.h1); g.addColorStop(1, m.h2); x.fillStyle = g; x.fillRect(0, 0, W, H);

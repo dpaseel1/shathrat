@@ -442,18 +442,24 @@ function mailGo(sure) {
   $('#postGo').innerHTML = `<button type="button" data-act="mailTest">جرّبيها على إيميلي</button>${!can ? '' : sure ? `<button type="button" class="main" data-act="mailSend">إيه، أرسليها إلى ${people(mailS.n)}</button><button type="button" class="quiet" data-act="mailBack">لا، مو الحين</button>` : '<button type="button" class="main" data-act="mailAsk">أرسليها للمشتركين</button>'}`;
 }
 const mailSay = t => { $('#post p').textContent = t; };
+// صورة العدد الأصلية للرسالة، لأن المصغّرة تطلع مغبّشة بعرض الرسالة
+async function withBig(a) {
+  const n = (a.pics || []).find(k => !a.social?.includes(k));
+  if (a.big == null && n != null) try { const k = `${a.id}~${n}`; shotCache[k] ||= safeImg((await db.get('shots/' + k))?.src); return { ...a, big: shotCache[k] }; } catch {}
+  return a;
+}
 // تجربة قبل النشر: من النص الحالي كما هو، ولا تنحفظ ولا تنتشر، وما لها زر إرسال للمشتركين أبدًا
 async function mailTry() {
   if (!get('sheets', mine())?.text?.trim()) return toast('اكتبي نصّك أول، ثم جرّبيه');
   if (!ownTitle()) return toast('اكتبي عنوان عددك أول');
   const a = { ...ownPage(), id: ownId() }; sync('نجهّز التجربة…');
-  try { a.thumb = await magThumb(); } catch {}
+  const c = dataOf({ kind: 'mag', id: ownMag() }); a.big = c.photo || ''; a.pos = c.pos ?? 50;
   await mailOpen('', a);
 }
 async function mailOpen(id, trial) {
   const a = trial || get('archive', id || ownId()); if (!a?.pub) return;
   sync('نجهّز الرسالة…');
-  try { const d = await db.get('shots/mail'); mailMsg = await mailBuild(a, 'https://shathrat101.web.app', mailClean(JSON.parse(d?.json || '{}'))); mailTrial = !!trial; } catch { return toast('ما قدرنا نجهّز الرسالة. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
+  try { const d = await db.get('shots/mail'); mailMsg = await mailBuild(await withBig(a), 'https://shathrat101.web.app', mailClean(JSON.parse(d?.json || '{}'))); mailTrial = !!trial; } catch { return toast('ما قدرنا نجهّز الرسالة. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
   await mailStatus(true);
   const v = $('#postView'), root = v.shadowRoot || v.attachShadow({ mode: 'open' }); // بعيد عن تنسيق الموقع
   const look = night => {
@@ -619,7 +625,7 @@ const letterHtml = (m, night) => m.html.replace('cid:head', 'data:image/jpeg;bas
 async function letterDraw() {
   const d = D(), box = main.querySelector('.paper'); if (tab() !== 'letter' || !box || !d.v) return;
   const n = ++letterN, note = d.page === 'hello', a = blogged().find(x => x.id === d.page) || blogged()[0] || SAMPLE;
-  let m; try { m = note ? mailHello(d.v, true) : await mailBuild(a, 'https://shathrat101.web.app', d.v, true); } catch { return; }
+  let m; try { m = note ? mailHello(d.v, true) : await mailBuild(await withBig(a), 'https://shathrat101.web.app', d.v, true); } catch { return; }
   if (n !== letterN || !box.isConnected) return;
   const root = box.shadowRoot || box.attachShadow({ mode: 'open' }); root.innerHTML = letterHtml(m, d.night) + '<style>[data-k]{cursor:pointer}[data-k]:hover{outline:2px dashed currentColor;outline-offset:3px}</style>';
   $('#letterTop').innerHTML = `<b>${esc(m.from)}</b><span>${esc(m.subject)}</span>${!note && d.v.pre ? `<small>${esc(d.v.pre)}</small>` : ''}`;
@@ -720,7 +726,7 @@ async function lookMe() { // اللي في المعاينة، لإيميل ال�
   const d = D(); if (d.page === 'hello') return lookNote();
   const a = blogged().find(x => x.id === d.page) || blogged()[0]; if (!a) return toast('انشروا عدد في المدونة أول');
   if (!mail) return toast('الإرسال يشتغل من الموقع المنشور');
-  toast('نرسلها لك…'); let r; try { r = await mail.call('test', await mailBuild(a, 'https://shathrat101.web.app', d.v)); } catch { r = {}; } tried(r);
+  toast('نرسلها لك…'); let r; try { r = await mail.call('test', await mailBuild(await withBig(a), 'https://shathrat101.web.app', d.v)); } catch { r = {}; } tried(r);
 }
 addEventListener('message', e => {
   const fr = main.querySelector('.look iframe'); if (!fr || e.source !== fr.contentWindow || e.origin !== location.origin) return;
@@ -811,9 +817,11 @@ async function toBlog() {
   if (!ownTitle()) return toast('اكتبي عنوان عددك أول');
   if (!s?.done || !s.text) return toast('أنهي نصّك أول');
   sync('ننشر عددك…');
-  const id = ownId(), out = ownPage();
+  const id = ownId(), out = ownPage(), { photo, pos } = dataOf({ kind: 'mag', id: ownMag() }), was = get('archive', id)?.pics?.length;
   try {
-    out.thumb = await magThumb();
+    out.thumb = await magThumb(); out.pos = pos ?? 50;
+    // الصورة الأصلية تنحفظ مع العدد، عشان تطلع واضحة في أعلى صفحته وفي رسالته
+    if (photo) { await db.doc(`shots/${id}~0`).set({ src: photo, pub: true }); out.pics = [0]; } else if (was) await db.doc(`shots/${id}~0`).update({ pub: false });
     await db.doc('archive/' + id).set(out);
     S.archive.set(id, out);
   } catch { sync(''); return toast('ما قدرنا ننشر عددك. تأكدي من الإنترنت وجرّبي مرة ثانية.'); }
@@ -853,6 +861,7 @@ function newIssue(d = {}) {
 function open(id) { cur = id; draft = null; $('#remark').close(); $('#selbar').hidden = true; pick = ''; side = 'me'; ls.set('issue', id); }
 const drop = (c, id, msg) => { edit(c, id, { gone: true }); draw(true); toast(msg, () => { edit(c, id, { gone: false }); if (c === 'issues') open(id); draw(true); }); };
 
+let delSure = '';
 const ACT = {
   new: () => newIssue(),
   done() {
@@ -880,7 +889,10 @@ const ACT = {
   },
   noteDone: id => edit('notes', id, { done: !get('notes', id).done }),
   noteDel: id => drop('notes', id, 'انحذفت الملاحظة'),
-  delIssue: () => drop('issues', cur, 'انحذف العدد'),
+  delIssue() {
+    if (allSheets().some(s => s.by !== uid && s.text) && delSure !== cur) { delSure = cur; return toast('داخل هذا العدد نص لصديقتك، وبينحذف معه. إذا متأكدة اضغطي الحذف مرة ثانية.'); }
+    delSure = ''; drop('issues', cur, 'انحذف العدد');
+  },
   delCard: id => drop('cards', id, 'انحذفت الشذرة'),
   magClear: id => { edit('cards', id, { photo: '' }); draw(true); },
   ideaDel: id => drop('ideas', id, 'انحذفت الفكرة'),

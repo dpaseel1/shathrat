@@ -45,7 +45,7 @@ const fresh = PV ? Promise.resolve() : fetch(`${ROOT}/shots/site${KEY}`).then(r 
 let asking = null;
 const load = () => list ? Promise.resolve(list) : asking ||= ask().finally(() => { asking = null; });
 async function ask() {
-  const select = { fields: ['type', 'title', 'sub', 'date', 'gone', 'pics', 'social'].map(fieldPath => ({ fieldPath })) };
+  const select = { fields: ['type', 'title', 'sub', 'date', 'gone', 'pics', 'social', 'pos'].map(fieldPath => ({ fieldPath })) };
   const r = await fetch(ROOT + ':runQuery' + KEY, { method: 'POST', body: JSON.stringify({ structuredQuery: { select, from: [{ collectionId: 'archive' }], where: { compositeFilter: { op: 'AND', filters: [
     { fieldFilter: { field: { fieldPath: 'pub' }, op: 'EQUAL', value: { booleanValue: true } } },
     { fieldFilter: { field: { fieldPath: 'type' }, op: 'IN', value: { arrayValue: { values: TYPES.map(stringValue => ({ stringValue })) } } } }] } } } }) });
@@ -73,7 +73,7 @@ function front(x, inner) {
   top$.innerHTML = `<div class="shotbox" aria-hidden="true"><b>ش</b></div><div class="in">${inner}</div>`;
   top$.classList.toggle('bare', photo(x) == null); top$.hidden = false;
   const box = top$.querySelector('.shotbox');
-  shotOf(x).then(s => { if (!s || !box.isConnected) return; const i = new Image(); i.alt = ''; i.src = s; box.replaceChildren(i); }).catch(() => {});
+  shotOf(x).then(s => { if (!s || !box.isConnected) return; const i = new Image(); i.alt = ''; i.src = s; if (x.pos != null) i.style.objectPosition = `50% ${+x.pos}%`; box.replaceChildren(i); }).catch(() => {});
 }
 const card = x => `<span class="cover"><span class="nopic" aria-hidden="true" data-cover="${esc(x.id)}">ش</span><span class="mast" aria-hidden="true"><span class="nm">شَذرات المِحبرة</span><span class="ln"><span class="tt${(x.title || '').length > 18 ? ' long' : ''}">${esc(x.title || '')}</span><span class="mo">${esc(day(x.date))}</span></span></span></span>`;
 // العناوين تطلع أول، والأغلفة تتحمّل لما يوصل لها القارئ. الصورة العريضة ينجاب أصلها عشان ما تطلع مغبّشة

@@ -5,7 +5,7 @@ const PROJECT = 'shathrat-e6f6e', SITE = 'https://shathrat101.web.app', NAME = '
 const DAILY = 60;    // أكثر عدد اشتراكات جديدة باليوم، عشان ما أحد يعبّي القائمة
 const KEEP = 10;     // نتركها من حد اليوم للترحيب والتجارب
 const ON = 'on', WAIT = 'wait', MOST = 800; // سقف المشتركين، أبعد بكثير من حد جيميل
-const OPEN = true;   // الاشتراك مفتوح، بإذن الكاتبتين. الترحيب ما ينرسل إلا إذا شغّلوه من «تعديل النشرة»
+const OPEN = true;   // الاشتراك مفتوح، بإذن الكاتبتين. والترحيب لمن يشترك بنفسه، ويتوقف من «تعديل النشرة»
 const HOUR = 3600000, EXEC = 'https://script.google.com/macros/s/AKfycbzKhQpYOFqZGGUTw5SfwnD54cW-12xiqzj3nK9QHz0uDcrkrl04ro2OmE_V5lDsGuW9/exec';
 
 const props = () => PropertiesService.getScriptProperties();
@@ -30,6 +30,7 @@ function doPost(e) {
     if (q.a === 'status') return reply(status());
     if (q.a === 'test') return reply(test(q, me));
     if (q.a === 'send') return reply(send(q));
+    if (q.a === 'unplan') return reply(unplan(q));
     if (q.a === 'note') { // تجربة الترحيب: للكاتبة نفسها فقط
       if (!fine(q.m)) return reply({ err: 'what' });
       if (MailApp.getRemainingDailyQuota() < 1) return reply({ err: 'full' });
@@ -96,11 +97,15 @@ function confirm(q) { // لروابط التأكيد القديمة فقط. ال
   return out;
 }
 
+// الترحيب الأصلي، لين تحفظ الكاتبتان نسختهما من «تعديل النشرة»
+const HELLO = {"from":"شَذرات المِحبرة","subject":"أهلًا بك في شَذرات المِحبرة","html":"<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\">\n<style>@font-face{font-family:Hail;src:url(https://shathrat101.web.app/hail.woff) format('woff')}</style>\n<style>:root{color-scheme:light dark}@media (prefers-color-scheme:dark){.pp{background:#360a0f!important;color:#efe6cf!important}.hd{color:#e8cfa6!important}.mt,.mt a{color:#c9ab93!important}.ln{border-color:#6d3434!important}.go{background:#efe6cf!important;color:#3d090d!important}.mk,.mk *{color:#3d090d!important}}</style></head>\n<body class=\"bg\" style=\"margin:0\"><div class=\"bg\" dir=\"rtl\" style=\"padding:20px 8px;text-align:right\"><div class=\"pp\" style=\"max-width:640px;margin:auto;background:#fffef3;color:#3d090d;border-radius:10px;overflow:hidden;padding-bottom:24px;font-family:Hail,Amiri,'Traditional Arabic','Geeza Pro','Times New Roman',serif;font-size:20px;line-height:2;text-align:right\">\n<div style=\"padding:26px 24px 10px\"><p class=\"hd\" style=\"font-size:30px;font-weight:bold;color:#8b0a1a;margin:0 0 14px;line-height:1.5\">أهلًا بك بيننا..</p><p style=\"margin:0 0 16px\">سعدنا بانضمامك، ومن اليوم لك في هذه المساحة الدافئة مكان..</p><p style=\"margin:0 0 16px\">ستصلك شَذراتنا في بريدك فور نشرها، وإن شغلتك الأيام عنها، فهي تنتظرك حتى تعود.</p><p style=\"margin:0 0 16px\">وإلى أن نلتقي في العدد القادم، هذا آخر ما خطّته محبرتنا:</p><p dir=\"rtl\" style=\"margin:12px 0;text-align:center\"><a class=\"go\" href=\"https://shathrat101.web.app/blog?from=mail\" style=\"display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:8px 26px;border-radius:8px\">اقرأ العدد الأخير</a></p><p class=\"hd\" style=\"margin:16px 0 0;color:#8b0a1a\">مع كل الامتنان،<br>ومضة، وأثر..</p></div>\n<div style=\"padding:8px 24px 0\"><p class=\"mt ln\" dir=\"rtl\" style=\"border-top:1px solid #dcc39f;padding-top:14px;margin:0;font-size:15px;line-height:1.8;color:#7c4a45;text-align:center\"><span style=\"display:block;padding-bottom:4px\"><a href=\"https://www.instagram.com/shathrat101\" title=\"انستغرام\" style=\"display:inline-block;padding:6px 9px;text-decoration:none;color:#7c4a45\"><img src=\"https://shathrat101.web.app/instagram.png\" width=\"26\" height=\"26\" alt=\"انستغرام\" style=\"display:block;border:0\"></a><a href=\"https://whatsapp.com/channel/0029VbEXAw31yT29IKUeNp1u\" title=\"واتساب\" style=\"display:inline-block;padding:6px 9px;text-decoration:none;color:#7c4a45\"><img src=\"https://shathrat101.web.app/whatsapp.png\" width=\"26\" height=\"26\" alt=\"واتساب\" style=\"display:block;border:0\"></a></span><a href=\"https://shathrat101.web.app/blog?from=mail\" style=\"color:#7c4a45\">موقع شَذرات المِحبرة</a> · <a href=\"{{no}}\" style=\"color:#7c4a45\">إلغاء الاشتراك</a></p></div></div></div></body></html>","text":"أهلًا بك بيننا..\n\nسعدنا بانضمامك، ومن اليوم لك في هذه المساحة الدافئة مكان..\n\nستصلك شَذراتنا في بريدك فور نشرها، وإن شغلتك الأيام عنها، فهي تنتظرك حتى تعود.\n\nوإلى أن نلتقي في العدد القادم، هذا آخر ما خطّته محبرتنا:\n\nhttps://shathrat101.web.app/blog?from=mail\n\nمع كل الامتنان،\nومضة، وأثر..\n\nإلغاء الاشتراك: {{no}}"};
 // ---------- الترحيب: جاهز من صفحة «النشرة» في الموقع، وما يكتبها إلا الكاتبتان ----------
 function design() {
   try {
     const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/shots/mail', { muteHttpExceptions: true });
-    if (r.getResponseCode() === 200) return JSON.parse(JSON.parse(r.getContentText()).fields.notes.stringValue);
+    const c = r.getResponseCode();
+    if (c === 200) return JSON.parse(JSON.parse(r.getContentText()).fields.notes.stringValue);
+    if (c === 403 || c === 404) return { on: true, hello: HELLO }; // ما انحفظ شكل للنشرة بعد
   } catch (x) { console.error(x); }
   return null;
 }
@@ -157,10 +162,11 @@ const del = q => locked(() => { const r = rows().find(x => x.email === String(q.
 
 // ---------- الإرسال ----------
 const job = () => JSON.parse(props().getProperty('job') || 'null');
+const plan = () => JSON.parse(props().getProperty('plan') || '[]'); // المجدول: [العدد، وقته، مكان رسالته]، الأقرب أول
 const sentIds = () => JSON.parse(props().getProperty('sent') || '[]');
 function status() {
   const on = rows().filter(r => r.state === ON), j = job();
-  return { ok: true, n: on.length, left: MailApp.getRemainingDailyQuota(), sent: sentIds().map(x => x.id), job: j && { id: j.id, done: on.filter(r => r.last === j.id).length, bad: j.bad || 0 } };
+  return { ok: true, n: on.length, left: MailApp.getRemainingDailyQuota(), sent: sentIds().map(x => x.id), job: j && { id: j.id, done: on.filter(r => r.last === j.id).length, bad: j.bad || 0 }, plan: plan().map(x => ({ id: x.id, at: x.at })) };
 }
 function check(q) {
   return typeof q.id === 'string' && /^[\w-]{1,60}$/.test(q.id) && typeof q.subject === 'string' && q.subject.trim() && q.subject.length < 250 && typeof q.html === 'string' && q.html.length < 400000 && q.html.indexOf('{{no}}') > 0 && typeof q.text === 'string' && q.text.length < 400000 && (q.head ? /^[A-Za-z0-9+/=]{100,900000}$/.test(q.head) : q.html.indexOf('cid:head') < 0);
@@ -177,51 +183,77 @@ function test(q, me) {
 }
 function send(q) {
   if (!check(q)) return { err: 'what' };
+  const at = q.at == null ? 0 : q.at;
+  if (at && !(typeof at === 'number' && at > Date.now() && at < Date.now() + 31 * 24 * HOUR)) return { err: 'when' };
   return locked(() => {
-    if (job()) return { err: 'busy' };
-    if (sentIds().some(x => x.id === q.id)) return { err: 'twice' }; // العدد ما ينرسل مرتين
-    if (!rows().some(r => r.state === ON)) return { err: 'none' };
+    if (!at && job()) return { err: 'busy' };
+    if (plan().some(x => x.id === q.id)) return { err: 'set' };
+    if (job() && job().id === q.id || sentIds().some(x => x.id === q.id)) return { err: 'twice' }; // العدد ما ينرسل مرتين
+    if (!at && !rows().some(r => r.state === ON)) return { err: 'none' };
     const all = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify({ from: q.from, subject: q.subject, html: q.html, text: q.text, head: q.head }), 'text/plain', 'm')).getBytes()), bits = {};
     if (all.length > 230000) return { err: 'big' }; // مساحة الحفظ كلها ٥٠٠ ألف
-    wipe(); let n = 0;
-    for (let i = 0; i < all.length; i += 8000) bits['m:' + n++] = all.slice(i, i + 8000);
+    wipe(); let n = 0; const p = 'm' + Date.now() + ':', had = props().getProperties();
+    if (Object.keys(had).reduce((a, k) => a + k.length + had[k].length * (k.slice(0, 2) === 's:' ? 1.5 : 1), 0) + all.length > 470000) return { err: 'room' };
+    for (let i = 0; i < all.length; i += 8000) bits[p + n++] = all.slice(i, i + 8000);
     props().setProperties(bits);
-    props().setProperty('job', JSON.stringify({ id: q.id, bits: n, bad: 0 }));
-    later(1000); return status();
+    if (at) set('plan', plan().concat({ id: q.id, at: at, bits: n, p: p }).sort((a, b) => a.at - b.at)); else set('job', { id: q.id, bits: n, p: p, bad: 0 });
+    if (!at) later(1000); else if (!job()) arm(); return status();
   });
 }
-const wipe = () => props().getKeys().filter(k => k.slice(0, 2) === 'm:').forEach(k => props().deleteProperty(k));
-function letter(n) {
-  const all = props().getProperties(); let t = ''; for (let i = 0; i < n; i++) t += all['m:' + i];
+function unplan(q) {
+  return locked(() => {
+    const j = job(); if (j && j.id === q.id) return { err: 'busy' }; // بدأ إرساله
+    set('plan', plan().filter(x => x.id !== q.id)); wipe(); if (!j) arm(); return status();
+  });
+}
+// يمسح الرسائل اللي خلصت، ويترك اللي ينرسل الآن والمجدول
+const wipe = () => { const keep = [job()].concat(plan()).filter(Boolean).map(x => x.p || 'm:'); props().getKeys().filter(k => /^m\d*:/.test(k) && keep.indexOf(k.slice(0, k.indexOf(':') + 1)) < 0).forEach(k => props().deleteProperty(k)); };
+function letter(j) {
+  const all = props().getProperties(); let t = ''; for (let i = 0; i < j.bits; i++) t += all[(j.p || 'm:') + i];
   return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(t), 'application/x-gzip', 'm.gz')).getDataAsString('UTF-8'));
 }
+const calm = () => ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'run').forEach(t => ScriptApp.deleteTrigger(t));
 function later(ms) {
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'run').forEach(t => ScriptApp.deleteTrigger(t));
+  calm();
   ScriptApp.newTrigger('run').timeBased().after(ms).create();
 }
-// يرسل لكل مشترك لحاله. إذا خلص حد اليوم أو وقت التشغيل، يكمل الباقي بنفسه
+// الموعد الجاي للمجدول
+function arm() { const p = plan()[0]; if (p) later(Math.max(1000, p.at - Date.now())); else calm(); }
+function next() {
+  return locked(() => {
+    if (job()) return true;
+    const p = plan(); if (!p.length || p[0].at > Date.now() + 60000) return false;
+    const x = p.shift(); set('job', { id: x.id, bits: x.bits, p: x.p, bad: 0 }); set('plan', p); return true;
+  });
+}
 function run() {
   const one = LockService.getUserLock(); if (!one.tryLock(1000)) return;
   try {
-    const j = job(); if (!j) return;
-    const start = Date.now(), m = letter(j.bits), withPixel = Object.assign({}, m, { html: m.html.replace('</body>', '<img src="' + EXEC + '?o=' + j.id + '" width="1" height="1" alt="" style="display:block;border:0"></body>') });
-    for (;;) {
-      if (Date.now() - start > 240000) return later(60000);
-      if (MailApp.getRemainingDailyQuota() <= KEEP) return later(3 * HOUR);
-      const more = locked(() => {
-        const r = rows().find(x => x.state === ON && x.last !== j.id); if (!r) return false;
-        r.last = j.id; put(r); // قبل الإرسال، عشان ما توصله مرتين لو انقطع
-        try { post(r.email, withPixel, SITE + '/blog#no=' + r.key); } catch (x) { console.error(x); j.bad = (j.bad || 0) + 1; props().setProperty('job', JSON.stringify(j)); }
-        return true;
-      });
-      if (!more) break;
-    }
-    locked(() => {
-      props().setProperty('sent', JSON.stringify([{ id: j.id, bad: j.bad || 0, to: rows().filter(r => r.last === j.id).length - (j.bad || 0), at: Date.now() }].concat(sentIds()).slice(0, 110)));
-      props().deleteProperty('job'); wipe();
-    });
-    ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'run').forEach(t => ScriptApp.deleteTrigger(t));
+    const start = Date.now();
+    if (job() || plan().length) later(600000); // لو انقطع التشغيل فجأة، يرجع يكمل بنفسه
+    while (next()) if (!deliver(start)) return;
+    locked(arm);
   } finally { one.releaseLock(); }
+}
+// يرسل لكل مشترك لحاله. إذا خلص حد اليوم أو وقت التشغيل، يكمل الباقي بنفسه
+function deliver(start) {
+  const j = job(), m = letter(j), withPixel = Object.assign({}, m, { html: m.html.replace('</body>', '<img src="' + EXEC + '?o=' + j.id + '" width="1" height="1" alt="" style="display:block;border:0"></body>') });
+  for (;;) {
+    if (Date.now() - start > 240000) { later(60000); return false; }
+    if (MailApp.getRemainingDailyQuota() <= KEEP) { later(3 * HOUR); return false; }
+    const more = locked(() => {
+      const r = rows().find(x => x.state === ON && x.last !== j.id); if (!r) return false;
+      r.last = j.id; put(r); // قبل الإرسال، عشان ما توصله مرتين لو انقطع
+      try { post(r.email, withPixel, SITE + '/blog#no=' + r.key); } catch (x) { console.error(x); j.bad = (j.bad || 0) + 1; set('job', j); }
+      return true;
+    });
+    if (!more) break;
+  }
+  locked(() => {
+    set('sent', [{ id: j.id, bad: j.bad || 0, to: rows().filter(r => r.last === j.id).length - (j.bad || 0), at: Date.now() }].concat(sentIds()).slice(0, 110));
+    props().deleteProperty('job'); wipe();
+  });
+  return true;
 }
 // شغّليها مرة وحدة من المحرر عشان يطلع طلب الإذن
 function setup() { console.log('جاهز. باقي من حد اليوم: ' + MailApp.getRemainingDailyQuota() + '، والمشغّلات: ' + ScriptApp.getProjectTriggers().length); UrlFetchApp.fetch(SITE, { muteHttpExceptions: true }); }

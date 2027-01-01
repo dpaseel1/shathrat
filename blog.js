@@ -44,13 +44,16 @@ const fresh = PV ? Promise.resolve() : fetch(`${ROOT}/shots/site${KEY}`).then(r 
 
 let asking = null;
 const load = () => list ? Promise.resolve(list) : asking ||= ask().finally(() => { asking = null; });
-async function ask() {
-  const select = { fields: ['type', 'title', 'sub', 'date', 'gone', 'pics', 'social', 'pos'].map(fieldPath => ({ fieldPath })) };
+async function pull(fields) {
+  const select = { fields: fields.map(fieldPath => ({ fieldPath })) };
   const r = await fetch(ROOT + ':runQuery' + KEY, { method: 'POST', body: JSON.stringify({ structuredQuery: { select, from: [{ collectionId: 'archive' }], where: { compositeFilter: { op: 'AND', filters: [
     { fieldFilter: { field: { fieldPath: 'pub' }, op: 'EQUAL', value: { booleanValue: true } } },
     { fieldFilter: { field: { fieldPath: 'type' }, op: 'IN', value: { arrayValue: { values: TYPES.map(stringValue => ({ stringValue })) } } } }] } } } }) });
   if (!r.ok) throw r.status;
-  list = (await r.json()).filter(x => x.document).map(x => flat(x.document)).filter(x => !x.gone && TYPES.includes(x.type))
+  return (await r.json()).filter(x => x.document).map(x => flat(x.document));
+}
+async function ask() {
+  list = (await pull(['type', 'title', 'sub', 'date', 'gone', 'pics', 'social', 'pos'])).filter(x => !x.gone && TYPES.includes(x.type))
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.type === 'essay' ? -1 : 1));
   return list;
 }
@@ -97,9 +100,23 @@ function shelf() {
     if (C.lead) (x.html ? Promise.resolve(x) : one('archive', x.id, 'html')).then(a => { x.html = a?.html || ''; const t = richPlain(richClean(x.html.replace(/⟦\d+⟧/g, ''))).split('\n').map(l => l.trim()).find(l => l.length > 60); if (!t) return; p.textContent = t.length > 170 ? t.slice(0, 170).replace(/\s+\S*$/, '') + '..' : t; p.hidden = false; }).catch(() => {});
   } else top$.hidden = true;
   el.innerHTML = `${list.length ? '' : '<p>لم يُنشر شيءٌ بعد.. مُرّ علينا قريبًا.</p>'}${rest.length ? `<h2 class="sec" id="all" data-k="shelf">${esc(C.shelf)}</h2>
-  <div class="shelf">${rest.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}">${card(x)}<h3 class="sr">${esc(x.title || '')}، ${esc(day(x.date))}</h3>${x.sub && C.subs ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>` : ''}`;
-  covers(el);
+  ${C.find.trim() ? `<input class="find" id="find" type="search" data-k="find" placeholder="${esc(C.find)}" aria-label="${esc(C.find)}" autocomplete="off" enterkeyhint="search">` : ''}<div id="found" aria-live="polite"><div class="shelf">${rest.map(tile).join('')}</div></div>` : ''}`;
+  covers(el); document.getElementById('find')?.addEventListener('input', e => find(e.target.value, rest));
   if (location.hash === '#all') document.getElementById('all')?.scrollIntoView();
+}
+const tile = x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}">${card(x)}<h3 class="sr">${esc(x.title || '')}، ${esc(day(x.date))}</h3>${x.sub && C.subs ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`;
+// البحث: العناوين فورًا، ونصوص الأعداد تنجاب مرة وحدة أول ما يبدأ القارئ يبحث
+let words = null;
+async function find(t, rest) {
+  const box = document.getElementById('found'), q = bare(t).trim(), same = () => box.isConnected && bare(document.getElementById('find').value).trim() === q;
+  const put = (l, done) => { if (!same()) return; box.innerHTML = l.length ? `<div class="shelf">${l.map(tile).join('')}</div>` : done ? '<p>لم نجد ما تبحث عنه.. جرّب كلمةً أخرى.</p>' : '<p>نبحث لك..</p>'; covers(box); };
+  if (!q) return put(rest, true);
+  const hit = () => list.filter(x => bare([x.title, x.sub, x.words].join(' ')).includes(q));
+  if (!list.every(x => x.words != null)) {
+    put(hit());
+    try { await (words ||= pull(['html', 'pen']).then(l => l.forEach(a => { const x = list.find(y => y.id === a.id); if (x) x.words = `${a.pen || ''} ${(a.html || '').replace(/⟦\d+⟧/g, '')}`; }))); } catch { words = null; }
+  }
+  put(hit(), true);
 }
 function article(a) {
   const shot = k => `<img data-shot="${esc(a.id)}~${+k}" alt="${esc(`${a.title}${a.sub ? '، ' + a.sub : ''}`)}">`;
@@ -213,7 +230,7 @@ if (PV) {
     if (e.data.theme) document.documentElement.dataset.theme = e.data.theme === 'dark' ? 'dark' : 'light';
     if (e.data.go != null) { history.replaceState(null, '', '/blog' + (/^[\w-]{1,60}$/.test(e.data.go) ? '/' + e.data.go : '') + '?preview'); was = ''; }
     if (e.data.site) C = siteClean(e.data.site);
-    const now = JSON.stringify([C.pin, C.when, C.read, C.joinGo, C.joinOn, C.lead, C.shelf, C.subs, C.mins, C.share, C.allBtn, C.prev, C.next, C.kitabhUrl, C.name, Object.entries(C).filter(x => x[0].startsWith('about'))]);
+    const now = JSON.stringify([C.pin, C.when, C.read, C.joinGo, C.joinOn, C.lead, C.shelf, C.subs, C.find, C.mins, C.share, C.allBtn, C.prev, C.next, C.kitabhUrl, C.name, Object.entries(C).filter(x => x[0].startsWith('about'))]);
     if (now !== was) { const go = e.data.go != null; was = now; show(go); } else dressUp();
     if (e.data.at) document.querySelector(`[data-k="${CSS.escape(e.data.at)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });

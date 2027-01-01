@@ -152,6 +152,8 @@ td button[aria-pressed=true]{background:var(--red);color:var(--on)}
 #gate{position:fixed;inset:0;z-index:20;min-height:100%}#gate span{font-size:120px;line-height:1.1}
 #toast{position:fixed;inset:auto 0 22px;margin:auto;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:8px 18px;border-radius:8px;display:flex;gap:12px;align-items:center;z-index:9}
 #toast button{background:none;color:inherit;text-decoration:underline;padding:4px}
+#postGo{align-items:end}#postGo label{display:grid;gap:2px;font-size:16px;color:var(--mute)}#postGo select{width:auto}
+#olds{max-width:min(680px,calc(100vw - 24px));width:100%;text-align:start}#olds h2{flex:1;font-size:26px;color:var(--red)}#olds details{border-top:1px solid var(--line);padding:6px 0}#olds summary{padding:8px 0;cursor:pointer}.old{white-space:pre-wrap;overflow-wrap:anywhere;max-height:44vh;overflow:auto;background:var(--soft);border-radius:8px;padding:12px 16px;margin-bottom:10px}
 dialog{border:0;border-radius:8px;background:var(--paper);color:var(--ink);max-width:min(480px,calc(100vw - 24px));padding:18px;text-align:center}
 dialog::backdrop{background:#260608cc}dialog img{max-width:100%;max-height:68vh;display:block;margin:0 auto 10px}
 
@@ -192,6 +194,7 @@ body.wide :is(.top,#subs,.lead,.who2,#margin-notes){display:none}body.wide .writ
 <dialog id="remark" aria-labelledby="remTitle"><form><div class="row"><h2 id="remTitle"></h2><button type="button" data-act="remClose">إلغاء</button></div><q></q><label data-to>يصير كذا<textarea id="remTo" rows="2"></textarea><small class="tag">إذا فضّيتيه يصير اقتراح حذف.</small></label><textarea id="remText" rows="3" aria-label="التعليق"></textarea><button class="main">أرسليه لصديقتك</button></form></dialog>
 <dialog id="spell" aria-label="التدقيق الإملائي"><div class="row"><h2>التدقيق الإملائي</h2><button type="button" data-shut>إغلاق</button></div><p role="status"></p><button type="button" class="main" data-go-spell hidden>موافقة، دقّقي النص</button><ul></ul></dialog>
 <dialog id="post" aria-labelledby="postTitle"><div class="row"><h2 id="postTitle">رسالة العدد</h2><button type="button" id="postNight"></button><button type="button" data-act="mailShut">إغلاق</button></div><p role="status"></p><div class="row" id="postGo"></div><div id="postView"></div></dialog>
+<dialog id="olds" aria-labelledby="oldsTitle"><div class="row"><h2 id="oldsTitle">نسخ سابقة من نصّك</h2><button type="button" data-act="oldsShut">إغلاق</button></div><div></div></dialog>
 <dialog id="shot"><img alt="الصورة الجاهزة للحفظ"><p>اضغطي مطوّلًا على الصورة، أو بالزر الأيمن، ثم احفظيها.</p><button>إغلاق</button></dialog>
 <script src="assets.js"></script>
 <script src="cards.js"></script>

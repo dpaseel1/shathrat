@@ -16,6 +16,8 @@ function hijriIso(y, m, d) {
   for (let k = -6; k <= 6; k++) { const t = near + k * 864e5, h = hijriAt(t); if (h.y === y && h.m === m && h.d <= d) last = new Date(t).toISOString().slice(0, 10); }
   return last;
 }
+// للبحث: بدون تشكيل ولا فروق همزات
+const bare = t => (t || '').replace(/<[^>]+>/g, ' ').replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 const richEsc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 const hexCtx = document.createElement('canvas').getContext('2d');

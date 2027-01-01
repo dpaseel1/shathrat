@@ -407,7 +407,7 @@ function mailBox() {
   const id = 'n' + cur, out = get('archive', id)?.pub, m = mailS, j = m?.job;
   const say = !m ? 'نشوف عدد المشتركين…' : m.err ? 'ما قدرنا نوصل لجيميل شذرات الآن.' : j ? (j.id === id ? `ينرسل الآن: وصل إلى ${ar(j.done)} من ${ar(m.n)}. يكمل بنفسه حتى لو سكّرتي الموقع.` : 'فيه عدد ثاني ينرسل الآن. انتظري لين يخلص.')
     : m.sent.includes(id) ? 'هذا العدد انرسل للمشتركين.' : m.n ? `عندكم ${people(m.n)}. العدد يوصل كل واحد لحاله من جيميل شذرات.` : window.MAIL_OPEN ? 'ما عندكم مشتركين بعد. خانة الاشتراك موجودة في المدونة.' : 'الإرسال من جيميل شذرات جاهز للتجربة. خانة الاشتراك لسا مخفية عن الناس.';
-  return `<section><h3>نشرة البريد</h3><p>${say}</p>${out ? '' : '<p class="tag">انشري العدد في المدونة أول، عشان تتجهّز رسالته.</p>'}
+  return `<section><h3>نشرة البريد</h3><p>${say}</p>${out ? '' : '<p class="tag">انشري العدد في المدونة أول، عشان تتجهّز رسالته. وتقدرين تجرّبين على أي عدد منشور من الأرشيف.</p>'}
     <div class="row"><button class="main" data-act="mailOpen" ${out ? '' : 'disabled'}>شوفي الرسالة</button><button class="quiet" data-act="mailFresh">حدّثي عدد المشتركين</button></div></section>`;
 }
 const MAILERR = { who: 'الإرسال لكما فقط. سجّلي خروج وادخلي مرة ثانية.', busy: 'فيه عدد ينرسل الآن. انتظري لين يخلص.', twice: 'هذا العدد انرسل من قبل، وما ينرسل مرتين.', none: 'ما فيه مشتركين بعد.', full: 'خلص حد جيميل لليوم. جرّبي بكرة.', big: 'الرسالة أكبر من المسموح. قصّري النص أو غيّري صورة الغلاف.' };
@@ -416,8 +416,8 @@ function mailGo(sure) {
   $('#postGo').innerHTML = `<button type="button" data-act="mailTest">جرّبيها على إيميلي</button>${!can ? '' : sure ? `<button type="button" class="main" data-act="mailSend">إيه، أرسليها إلى ${people(mailS.n)}</button><button type="button" class="quiet" data-act="mailBack">لا، مو الحين</button>` : '<button type="button" class="main" data-act="mailAsk">أرسليها للمشتركين</button>'}`;
 }
 const mailSay = t => { $('#post p').textContent = t; };
-async function mailOpen() {
-  const a = get('archive', 'n' + cur); if (!a?.pub) return;
+async function mailOpen(id) {
+  const a = get('archive', id || 'n' + cur); if (!a?.pub) return;
   sync('نجهّز الرسالة…');
   try { mailMsg = await mailBuild(a, 'https://shathrat101.web.app'); } catch { return toast('ما قدرنا نجهّز الرسالة. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
   await mailStatus(true);
@@ -492,7 +492,7 @@ function archiveView() {
   if (a && !a.gone) return `<div class="wrap read"><div class="row"><button data-act="arcBack">رجوع للأرشيف</button></div>
     <p class="tag">${esc(ATYPES[a.type] || '')}، ${esc(fullDay(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}</p><h1>${esc(a.title)}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}
     <div class="row"><button data-act="arcCopy" data-id="${esc(a.id)}">انسخي النص بالتنسيق</button>${safeUrl(a.url) ? `<a class="btn" href="${safeUrl(a.url)}" target="_blank" rel="noopener">افتحيه في كتابة</a>` : ''}</div>
-    ${!BLOGGED.has(a.type) ? '' : `<div class="row pubbed"><span>${a.pub ? 'منشور في المدونة العامة، والكل يقدر يقرأه.' : 'مو منشور في المدونة. ما يشوفه إلا أنتما.'}</span><button ${a.pub ? '' : 'class="main"'} data-act="arcPub" data-id="${esc(a.id)}">${a.pub ? 'أخفيه من المدونة' : 'انشريه في المدونة'}</button>${a.pub ? `<a class="btn" href="/blog/${esc(a.id)}" target="_blank">شوفيه في المدونة</a>` : ''}</div>`}
+    ${!BLOGGED.has(a.type) ? '' : `<div class="row pubbed"><span>${a.pub ? 'منشور في المدونة العامة، والكل يقدر يقرأه.' : 'مو منشور في المدونة. ما يشوفه إلا أنتما.'}</span><button ${a.pub ? '' : 'class="main"'} data-act="arcPub" data-id="${esc(a.id)}">${a.pub ? 'أخفيه من المدونة' : 'انشريه في المدونة'}</button>${a.pub ? `<a class="btn" href="/blog/${esc(a.id)}" target="_blank">شوفيه في المدونة</a>${mail ? `<button data-act="mailOpen" data-id="${esc(a.id)}">رسالته البريدية</button>` : ''}` : ''}</div>`}
     <div class="body">${richClean(a.html || '').replace(/⟦(\d+)⟧/g, (_, n) => `<img data-shot="${esc(a.id)}~${n}" alt="صورة من العدد">`)}</div>
     ${a.pics?.length ? `<h2 class="sec">صور العدد</h2><div class="pics">${a.pics.map(n => `<figure><img data-shot="${esc(a.id)}~${+n}" alt="صورة العدد"><button data-act="arcSave" data-id="${esc(a.id)}~${+n}">حفظ الصورة</button></figure>`).join('')}</div>` : ''}
     <div class="row margin"><button class="quiet" data-act="arcDel" data-id="${esc(a.id)}">حذف من الأرشيف</button></div></div>`;

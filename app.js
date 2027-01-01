@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const ls = { get(k) { try { return localStorage.getItem('shadharat:' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('shadharat:' + k, v); } catch {} } };
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
-const nice = d => { if (!d) return ''; const [y, m, a] = d.split('-').map(Number); return new Date(y, m - 1, a).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }); };
+const nice = d => hijri(d, true);
 const count = t => (t || '').split(/\s+/).filter(Boolean).length;
 
 const COLLS = ['issues', 'sheets', 'cards', 'notes', 'ideas', 'people', 'remarks'];
@@ -91,6 +91,19 @@ const f = (c, id, k, ph, o = {}) => {
   return o.rows ? `<textarea ${a} rows="${o.rows}">${v}</textarea>` : `<input ${a} type="${o.type || 'text'}" value="${v}" autocomplete="off">`;
 };
 
+// خانة تاريخ هجري: يوم وشهر وسنة، والقيمة المحفوظة ميلادي في الحقل المخفي
+function dateBox(id, v, bind = '') {
+  const y = hijriOf(today()).y, o = (n, t) => `<option value="${n}">${t}</option>`, s = (k, l, list) => `<select id="${esc(id)}-${k}" data-h="${k}" aria-label="${l}" ${readOnly ? 'disabled' : ''}>${list}</select>`;
+  return `<span class="hj" role="group" aria-label="التاريخ الهجري"><input type="hidden" id="${esc(id)}" value="${esc(v || '')}" ${bind}>${s('d', 'اليوم', Array.from({ length: 30 }, (_, i) => o(i + 1, ar(i + 1))).join(''))}${s('m', 'الشهر', HMONTHS.map((n, i) => o(i + 1, n)).join(''))}${s('y', 'السنة', [y + 1, y, y - 1, y - 2].map(n => o(n, ar(n))).join(''))}</span>`;
+}
+const issueDate = () => dateBox(`issues.${cur}.date`, issue()?.date, `data-c="issues" data-i="${esc(cur)}" data-k="date"`);
+function fillDates() {
+  main.querySelectorAll('.hj').forEach(b => {
+    const h = hijriOf(b.querySelector('input').value) || hijriOf(today());
+    b.querySelectorAll('select').forEach(e => { const v = h[e.dataset.h]; if (![...e.options].some(x => +x.value === v)) e.add(new Option(ar(v), v)); e.value = v; });
+  });
+}
+
 let sig = '';
 function signature() {
   const t = tab();
@@ -133,6 +146,7 @@ function refresh() {
     else if (e.type === 'range') { if (e !== document.activeElement) e.value = v || 1; }
     else if (e !== document.activeElement && e.value !== v) e.value = v;
   });
+  fillDates();
   main.querySelectorAll('.page[data-rich]').forEach(e => {
     const h = htmlOf(get('sheets', e.dataset.rich));
     if (e !== document.activeElement && e.dataset.raw !== h) { e.dataset.raw = h; e.innerHTML = richClean(h); }
@@ -242,7 +256,7 @@ function writeView() {
     ${f('issues', cur, 'topic', 'موضوع العدد', { cls: 'topic' })}
     <div class="starts" role="group" aria-label="بداية العدد">${Object.entries(STARTS).map(([s, [n]]) => `<button data-act="start" data-id="${s}" aria-pressed="${s === k}">${n}</button>`).join('')}</div>
     ${k === 'bayt' ? `<div class="bayt">${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</div>` : f('issues', cur, 'idea', STARTS[k][1], { rows: 2, cls: 'startText', label: STARTS[k][0] })}
-    <div class="meta">${f('issues', cur, 'poet', k === 'bayt' ? 'اسم الشاعر' : 'المصدر أو القائل (اختياري)')}${f('issues', cur, 'date', 'تاريخ العدد', { type: 'date' })}</div></div></section>
+    <div class="meta">${f('issues', cur, 'poet', k === 'bayt' ? 'اسم الشاعر' : 'المصدر أو القائل (اختياري)')}${issueDate()}</div></div></section>
   <div class="wrap"><div class="sheets">
     <article class="sheet"><header>${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}${waiting(mine())}${wideBtn()}<button class="${me?.done ? '' : 'main'}" data-act="done">${me?.done ? 'رجوع للتعديل' : 'إنهاء النص'}</button></header>
       <p class="state">${me?.done ? 'نصّك مكتمل وظاهر لصديقتك. إذا رجعتي للتعديل يختفي عنها.' : 'مسودة ما تشوفها إلا أنتِ، لين تضغطين «إنهاء النص».'}</p>
@@ -291,7 +305,7 @@ function imagesView() {
   const src = it.kind === 'cover' ? ['issues', cur] : it.kind === 'essay' ? ['sheets', it.id] : ['cards', it.id];
   const zoomable = it.kind === 'mag' || it.kind === 'essay' && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
   const body = it.kind === 'cover' ? `<label>الموضوع${f('issues', cur, 'topic', 'موضوع العدد')}</label>${startFields().map(([k, l, ph, r]) => `<label>${l}${f('issues', cur, k, ph, { rows: r, label: l })}</label>`).join('')}`
-    : it.kind === 'mag' ? `<label>العنوان${f('issues', cur, 'topic', 'موضوع العدد')}</label><label>تاريخ العدد<input type="date" id="magDate" data-c="issues" data-i="${esc(cur)}" data-k="date"></label>
+    : it.kind === 'mag' ? `<label>العنوان${f('issues', cur, 'topic', 'موضوع العدد')}</label><div class="fld">تاريخ العدد${issueDate()}</div>
       <label>صورة الغلاف<input type="file" id="magPic" accept="image/*"></label>${c?.photo ? `<label>موضع الصورة<input type="range" min="0" max="100" step="1" id="magPos" data-c="cards" data-i="${esc(it.id)}" data-k="pos" aria-label="موضع الصورة"></label><div class="row"><button class="quiet" data-act="magClear" data-id="${esc(it.id)}">شيلي الصورة</button></div>` : '<p class="tag">بدون صورة يطلع الغلاف بالعودي وحرف الشين.</p>'}`
     : it.kind === 'essay' ? `<p>النص يجي من ورقة الكتابة، وإذا طال يتوزّع على أكثر من صورة. <button data-go="write">عدّلي النص</button></p>`
     : K.fields.map(([k, l, ph, r]) => `<label>${l}${f('cards', it.id, k, ph, { rows: r, label: l })}</label>`).join('')
@@ -326,8 +340,8 @@ function preview() {
   }, 140);
 }
 const fname = s => s.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-|-$/g, '');
-const stamp = () => fname(`${issue()?.topic || 'عدد'}-${issue()?.date || today()}`);
-const shotName = (it, t, j, n) => `${fname(it.name)}-${THEMES[t].name}${n > 1 ? '-' + (j + 1) : ''}-${issue()?.date || today()}.png`;
+const stamp = () => fname(`${issue()?.topic || 'عدد'}-${hijriFile(issue()?.date || today())}`);
+const shotName = (it, t, j, n) => `${fname(it.name)}-${THEMES[t].name}${n > 1 ? '-' + (j + 1) : ''}-${hijriFile(issue()?.date || today())}.png`;
 
 async function save(filename, blob, canvas) {
   if (downloads) {
@@ -402,7 +416,7 @@ const ideaCard = i => { const v = Object.entries(i.love || {}).filter(e => e[1])
     <div class="row"><button data-act="love" data-id="${esc(i.id)}" aria-pressed="${v.includes(uid)}">أعجبني${v.length ? ' ' + ar(v.length) : ''}</button><button data-act="use" data-id="${esc(i.id)}">ابدئي به عددًا</button><button data-act="ideaDel" data-id="${esc(i.id)}">حذف</button></div></article>`; };
 function askedView() {
   const l = readerAsks(), kept = ideasOf(true);
-  return `<div class="wrap"><section class="asked"><h2 class="sec">الجديد من القرّاء${l.length ? ` <small>${ar(l.length)}</small>` : ''}</h2>${l.length ? `<div class="ideas">${l.map(x => `<article class="idea"><p class="say">${esc(x.text)}</p><small>${esc([x.name || 'بدون اسم', sentAt(x) && new Date(sentAt(x)).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })].filter(Boolean).join('، '))}</small><div class="row"><button class="main" data-act="askKeep" data-id="${esc(x.id)}">احتفظي فيه</button><button data-act="askDrop" data-id="${esc(x.id)}">حذف</button></div></article>`).join('')}</div>` : '<p>ما وصل شي جديد. اللي يكتبه الناس في مدونتكم يطلع لكم هنا.</p>'}</section>${kept.length ? `<h2 class="sec">اقتراحات احتفظتوا فيها</h2><div class="ideas">${kept.map(ideaCard).join('')}</div>` : ''}</div>`;
+  return `<div class="wrap"><section class="asked"><h2 class="sec">الجديد من القرّاء${l.length ? ` <small>${ar(l.length)}</small>` : ''}</h2>${l.length ? `<div class="ideas">${l.map(x => `<article class="idea"><p class="say">${esc(x.text)}</p><small>${esc([x.name || 'بدون اسم', sentAt(x) && nice(new Date(sentAt(x) + 108e5).toISOString().slice(0, 10))].filter(Boolean).join('، '))}</small><div class="row"><button class="main" data-act="askKeep" data-id="${esc(x.id)}">احتفظي فيه</button><button data-act="askDrop" data-id="${esc(x.id)}">حذف</button></div></article>`).join('')}</div>` : '<p>ما وصل شي جديد. اللي يكتبه الناس في مدونتكم يطلع لكم هنا.</p>'}</section>${kept.length ? `<h2 class="sec">اقتراحات احتفظتوا فيها</h2><div class="ideas">${kept.map(ideaCard).join('')}</div>` : ''}</div>`;
 }
 function ideasView() {
   const l = ideasOf(false);
@@ -429,7 +443,7 @@ function openArchive() {
 const past = () => [...all('archive'), ...issues().filter(i => Object.values(i.pub || {}).some(Boolean) && !(get('archive', 'n' + i.id) && !get('archive', 'n' + i.id).gone)).map(i => ({ id: 'issue:' + i.id, type: 'issue', title: i.topic || 'عدد بلا عنوان', sub: opener(i), date: i.date, at: i.at }))]
   .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.type === 'essay' ? -1 : 1));
 const bare = t => (t || '').replace(/<[^>]+>/g, ' ').replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
-const fullDay = d => { if (!d) return ''; const [y, m, a] = d.split('-').map(Number); return new Date(y, m - 1, a).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); };
+const fullDay = d => hijri(d);
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : '';
 const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u || '') ? u : '';
 function archiveView() {
@@ -448,8 +462,8 @@ function archiveView() {
     <div class="row"><input id="arcFind" type="search" data-loose placeholder="ابحثي في العناوين والنصوص" aria-label="بحث في الأرشيف" autocomplete="off"></div>
     <div class="kinds arcKinds"><button data-act="arcType" data-id="" aria-pressed="${!arcType}">الكل <small>${ar(every.length)}</small></button>${types.map(t => `<button data-act="arcType" data-id="${t}" aria-pressed="${arcType === t}">${ATYPES[t]} <small>${ar(every.filter(x => x.type === t).length)}</small></button>`).join('')}</div>
     ${arcOn === 'wait' ? '<p class="tag">نفتح الأرشيف…</p>' : arcOn === 'bad' ? '<p class="tag">ما قدرنا نفتح الأرشيف. حدّثي الصفحة.</p>' : l.length ? '' : `<p>${every.length ? 'ما لقينا شي بهذا البحث.' : 'الأرشيف فاضي. أضيفي أول عدد من تحت.'}</p>`}
-    <div class="shelf">${l.map(x => `<button class="past" data-act="arcOpen" data-id="${esc(x.id)}">${BLOGGED.has(x.type) ? '<span class="cover">' : ''}${safeImg(x.thumb) ? `<img src="${safeImg(x.thumb)}" alt="" loading="lazy">` : `<span class="nopic">${BLOGGED.has(x.type) ? 'ش' : esc(x.title)}</span>`}${BLOGGED.has(x.type) ? `<span class="mast" aria-hidden="true"><span class="nm">شَذرات المِحبرة</span><span class="ln"><span class="tt${(x.title || '').length > 18 ? ' long' : ''}">${esc(x.title || '')}</span><span class="mo">${esc(fullDay(x.date).split(' ').slice(1).join(' '))}</span></span></span></span>` : ''}<span class="tag">${ATYPES[x.type] || ''}، ${esc(nice(x.date))}${x.id.startsWith('issue:') || x.pub || !BLOGGED.has(x.type) ? '' : '، مو منشور'}</span><b>${esc(x.title)}</b>${x.sub ? `<span class="tag two">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>
-    <details class="margin"><summary>إضافة عدد قديم</summary><form class="newidea" data-form="past"><input id="pTitle" data-loose placeholder="العنوان" aria-label="العنوان"><select id="pType" aria-label="النوع">${Object.entries(ATYPES).filter(([t]) => t !== 'issue').map(([t, n]) => `<option value="${t}">${n}</option>`).join('')}</select><input id="pDate" type="date" aria-label="التاريخ" value="${today()}"><input id="pUrl" data-loose placeholder="رابط المقال (اختياري)" aria-label="رابط المقال" dir="ltr"><textarea id="pText" data-loose rows="4" placeholder="النص (اختياري)" aria-label="النص"></textarea><label>الصور<input id="pPics" type="file" accept="image/*" multiple></label><button class="main">أضيفيه للأرشيف</button></form></details></div>`;
+    <div class="shelf">${l.map(x => `<button class="past" data-act="arcOpen" data-id="${esc(x.id)}">${BLOGGED.has(x.type) ? '<span class="cover">' : ''}${safeImg(x.thumb) ? `<img src="${safeImg(x.thumb)}" alt="" loading="lazy">` : `<span class="nopic">${BLOGGED.has(x.type) ? 'ش' : esc(x.title)}</span>`}${BLOGGED.has(x.type) ? `<span class="mast" aria-hidden="true"><span class="nm">شَذرات المِحبرة</span><span class="ln"><span class="tt${(x.title || '').length > 18 ? ' long' : ''}">${esc(x.title || '')}</span><span class="mo">${esc(fullDay(x.date))}</span></span></span></span>` : ''}<span class="tag">${ATYPES[x.type] || ''}، ${esc(nice(x.date))}${x.id.startsWith('issue:') || x.pub || !BLOGGED.has(x.type) ? '' : '، مو منشور'}</span><b>${esc(x.title)}</b>${x.sub ? `<span class="tag two">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>
+    <details class="margin"><summary>إضافة عدد قديم</summary><form class="newidea" data-form="past"><input id="pTitle" data-loose placeholder="العنوان" aria-label="العنوان"><select id="pType" aria-label="النوع">${Object.entries(ATYPES).filter(([t]) => t !== 'issue').map(([t, n]) => `<option value="${t}">${n}</option>`).join('')}</select>${dateBox('pDate', today())}<input id="pUrl" data-loose placeholder="رابط المقال (اختياري)" aria-label="رابط المقال" dir="ltr"><textarea id="pText" data-loose rows="4" placeholder="النص (اختياري)" aria-label="النص"></textarea><label>الصور<input id="pPics" type="file" accept="image/*" multiple></label><button class="main">أضيفيه للأرشيف</button></form></details></div>`;
 }
 const shotCache = {};
 function loadShots() {
@@ -589,7 +603,7 @@ const ACT = {
   copyCaption: () => copy([cardText(items()[0]), 'العدد كامل في نشرة شَذرات المِحبرة'].join('\n\n')),
   copyCard: () => copy(cardText(picked())),
   async saveOne(k) { const [i, j] = k.split('.').map(Number), s = shots[i], c = s.pages[j]; await save(shotName(picked(), s.t, j, s.pages.length), await blobOf(c), c); },
-  saveAll: () => filled(picked()) ? pack([picked()], `${fname(picked().name)}-${issue()?.date || today()}`) : toast('اكتبي النص أول'),
+  saveAll: () => filled(picked()) ? pack([picked()], `${fname(picked().name)}-${hijriFile(issue()?.date || today())}`) : toast('اكتبي النص أول'),
   packAll() { const l = items().filter(filled); return l.length ? pack(l, stamp()) : toast('ما فيه نصوص جاهزة بعد'); },
 };
 $('#new').onclick = () => newIssue();
@@ -634,7 +648,10 @@ document.addEventListener('input', e => {
   edit(c, i, { [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value }, 500);
   draw();
 });
-document.addEventListener('change', e => { if (e.target.id === 'magPic') return e.target.files[0] && setPhoto(e.target.files[0]); if (e.target.id === 'size') { size = e.target.value; ls.set('size', size); draw(true); } });
+document.addEventListener('change', e => {
+  const hj = e.target.closest?.('.hj');
+  if (hj) { const q = k => +hj.querySelector(`[data-h=${k}]`).value, i = hj.querySelector('input'); i.value = hijriIso(q('y'), q('m'), q('d')) || i.value; i.dispatchEvent(new Event('input', { bubbles: true })); return fillDates(); }
+  if (e.target.id === 'magPic') return e.target.files[0] && setPhoto(e.target.files[0]); if (e.target.id === 'size') { size = e.target.value; ls.set('size', size); draw(true); } });
 addEventListener('hashchange', () => { reading = ''; tell({ tab: tab() }); draw(true); scrollTo(0, 0); });
 
 // ---------- التشغيل ----------

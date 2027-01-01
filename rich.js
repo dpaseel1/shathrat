@@ -3,6 +3,19 @@
 const INKS = [['#c2413f', 'أحمر'], ['#b5651d', 'برتقالي'], ['#957212', 'ذهبي'], ['#4c8a3f', 'أخضر'], ['#2f8983', 'فيروزي'], ['#4b7fc0', 'أزرق'], ['#946cc0', 'بنفسجي'], ['#c4578a', 'وردي'], ['#877a75', 'رمادي']];
 const MARKS = [['#ffe27a', 'أصفر'], ['#c9e8a2', 'أخضر'], ['#a8e3df', 'فيروزي'], ['#b9d6f7', 'أزرق'], ['#dcc6f2', 'بنفسجي'], ['#f7c1d2', 'وردي'], ['#ffcf9e', 'برتقالي'], ['#dccfb0', 'رملي']];
 const FSIZE = { 2: 13, 5: 24, 6: 32 };
+// التواريخ تنحفظ ميلادي (2026-12-17) وتنعرض هجري بتقويم أم القرى
+const HMONTHS = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'];
+const hFmt = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const hijriAt = t => { const o = {}; for (const p of hFmt.formatToParts(t)) o[p.type] = parseInt(p.value, 10); return { y: o.year || o.relatedYear, m: o.month, d: o.day }; };
+const hijriOf = iso => /^\d{4}-\d\d-\d\d$/.test(iso || '') ? hijriAt(Date.parse(iso + 'T12:00:00Z')) : null;
+const hijri = (iso, short) => { const h = hijriOf(iso), n = v => v.toLocaleString('ar-EG', { useGrouping: false }); return h ? `${n(h.d)} ${HMONTHS[h.m - 1]}${short ? '' : ' ' + n(h.y)}` : ''; };
+const hijriFile = iso => { const h = hijriOf(iso); return h ? [h.y, h.m, h.d].map(n => String(n).padStart(2, '0')).join('-') : ''; };
+/** من هجري لميلادي. إذا الشهر ٢٩ يوم واختاروا ٣٠ ياخذ آخر يوم فيه */
+function hijriIso(y, m, d) {
+  const near = Date.UTC(622, 6, 18, 12) + Math.round((y - 1) * 354.367 + (m - 1) * 29.53 + d) * 864e5; let last = '';
+  for (let k = -6; k <= 6; k++) { const t = near + k * 864e5, h = hijriAt(t); if (h.y === y && h.m === m && h.d <= d) last = new Date(t).toISOString().slice(0, 10); }
+  return last;
+}
 const richEsc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 const hexCtx = document.createElement('canvas').getContext('2d');

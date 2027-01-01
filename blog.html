@@ -41,10 +41,9 @@ main{flex:1;padding-block:30px 70px}
 .past .cover .nopic{display:grid;place-content:center;background:linear-gradient(165deg,#4a1319,#360a0f 48%,#260608);color:#5a2127;font-size:56cqi;line-height:1}
 .mast{position:absolute;inset:0;background:linear-gradient(#260608e6,#260608bf 14%,#26060866 27%,#26060800 44%,#26060800 62%,#26060880 80%,#260608e6)}
 .mast .nm{position:absolute;top:4.5cqi;inset-inline:0;text-align:center;font-size:16.4cqi;line-height:1.25;white-space:nowrap}
-.mast .ln{position:absolute;inset:auto 7cqi 6cqi;display:flex;align-items:last baseline;justify-content:space-between;gap:4cqi}
-.mast .tt{font-size:9.5cqi;line-height:1.3;text-align:start}
-.mast .long{font-size:7cqi}
-.mast .ln:has(.long){flex-direction:column;align-items:flex-start;gap:0}
+.mast .ln{position:absolute;inset:auto 7cqi 6cqi;display:flex;align-items:last baseline;justify-content:space-between;flex-wrap:wrap;gap:1.6cqi 4cqi}
+.mast .tt{font-size:9.5cqi;line-height:1.3;text-align:start;white-space:nowrap}
+.mast .long{font-size:7cqi;white-space:normal}
 .mast .mo{flex:none;font-size:5cqi;white-space:nowrap}
 .past h2{font-size:26px;color:var(--red)}.past:hover h2{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
 .tag{color:var(--mute);font-size:17px;margin:0}.two{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

@@ -166,7 +166,6 @@ function ground(x, W, H, t, k, watermark) {
 const ar = n => Number(n).toLocaleString('ar-EG', { useGrouping: false });
 
 // غلاف المجلة: نفس غلاف المدونة. الصورة تملأ الغلاف، الاسم بعرضه، وظل عودي ورا الكلام فقط
-const monthOf = d => { const [y, m, a] = (d || '').split('-').map(Number); return a ? new Date(y, m - 1, a).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' }) : ''; };
 /** صورة بملء مساحة. pos من ٠ إلى ١٠٠: الجزء اللي يبان من الصورة إذا انقصّت */
 function fillPhoto(x, img, W, H, pos = 50) {
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = Math.max(W / iw, H / ih);
@@ -198,12 +197,11 @@ function magazine(spec, t, W, H) {
   shade(H, H - 47.5 * u - off, [[0, .9], [.53, .5], [1, 0]]);
   x.fillStyle = t.ink;
   text('شَذرات المِحبرة', 16.4 * u, W / 2, 20 * u + off, 'center');
-  const side = 7 * u, room = W - 2 * side, base = H - 8.6 * u - off, title = (spec.title || '').trim(), mo = monthOf(spec.date), mw = wide(mo, 5 * u);
-  const one = Math.min(9.5 * u, 9.5 * u * (room - mw - 4 * u) / (wide(title, 9.5 * u) || 1));
-  if (one >= 8 * u) { text(title, one, W - side, base, 'right'); text(mo, 5 * u, side, base, 'left'); }
+  const side = 7 * u, room = W - 2 * side, base = H - 8.6 * u - off, title = (spec.title || '').trim(), mo = hijri(spec.date), mw = wide(mo, 5 * u);
+  if (wide(title, 9.5 * u) + mw + 4 * u <= room) { text(title, 9.5 * u, W - side, base, 'right'); text(mo, 5 * u, side, base, 'left'); }
   else { // العنوان الطويل ياخذ سطره كامل، والتاريخ تحته
     text(mo, 5 * u, W - side, base + 1.4 * u, 'right');
-    text(title, Math.min(8 * u, 8 * u * room / wide(title, 8 * u)), W - side, base - 6.4 * u, 'right');
+    text(title, Math.min(9.5 * u, 9.5 * u * room / wide(title, 9.5 * u)), W - side, base - 7.8 * u, 'right');
   }
   return [c];
 }

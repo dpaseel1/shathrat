@@ -270,6 +270,7 @@ function writeView() {
       <p class="state">${me?.done ? 'نصّك مكتمل وظاهر لصديقتك. إذا رجعتي للتعديل يختفي عنها.' : 'مسودة ما تشوفها إلا أنتِ، لين تضغطين «إنهاء النص».'}</p>
       ${readOnly || me?.done ? '' : richBar()}
       <div class="page" data-rich="${esc(mine())}" contenteditable="${!readOnly && !me?.done}" role="textbox" aria-multiline="true" aria-label="ورقتك" data-ph="اكتبي هنا، سطرًا بعد سطر…" spellcheck="true"></div>
+      ${me?.done && me.text ? `<div class="sendout"><h3>نصّك اكتمل، وين تنشرونه؟</h3>${sendOut()}</div>` : ''}
       ${remarksView(mine(), true)}
       <footer><button class="quiet" data-act="copySheet" data-id="${esc(mine())}">انسخي بالتنسيق</button><button class="quiet" data-act="img" data-id="${esc(mine())}">حوّليه لصور</button><span class="tag" data-words="${esc(mine())}"></span></footer></article>
     ${others.map(s => `<article class="sheet"><header><h2>${esc(penOf(s.by))}</h2>${waiting(s.id)}${wideBtn()}<span class="tag ${s.done ? 'on' : ''}" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></span></header>
@@ -394,8 +395,8 @@ function publishView() {
   ${rows.map(([k, n]) => `<tr><th scope="row">${n}</th>${PLAT.map(([p, pn]) => { const on = pub[`${k}_${p}`]; return `<td><button data-act="pub" data-id="${k}_${p}" aria-pressed="${!!on}" aria-label="${n} على ${pn}">${on ? 'نزل ' + esc(nice(on)) : 'لسا'}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table>
   <div class="pubs"><section><h3>مدونتكم</h3><p>${get('archive', 'n' + cur)?.pub ? 'العدد منشور في المدونة. إذا عدّلتوا النص، حدّثيه من هنا.' : 'ينشر نصوصكم في المدونة العامة، والكل يقدر يقرأها. صور السوشل ميديا ما تنعرض فيها، إلا صورة غلاف المجلة.'}</p>
     <div class="row"><button class="main" data-act="toBlog">${get('archive', 'n' + cur)?.pub ? 'حدّثي العدد في المدونة' : 'انشري العدد في المدونة'}</button><a class="btn" href="/blog${get('archive', 'n' + cur)?.pub ? '/n' + esc(cur) : ''}" target="_blank">${get('archive', 'n' + cur)?.pub ? 'شوفيه' : 'افتحي المدونة'}</a></div></section>
-  <section><h3>كتابة وسبستاك</h3><p>انسخي العنوان ثم المقال، والصقيهما في المحرر. البداية والأسماء والتنسيق تنتقل معه، وبعض المنصات تشيل الألوان.</p>${allSheets().some(s => !shown(s)) ? '<p class="tag">نص صديقتك مو ضمن المقال لأنه لسا مخفي في صفحة الكتابة.</p>' : ''}
-    <div class="row"><button data-act="copyTitle">انسخي العنوان</button><button class="main" data-act="copyArticle" ${l.length ? '' : 'disabled'}>انسخي المقال كامل</button>
+  <section><h3>كتابة وسبستاك</h3><p>البداية والأسماء والتنسيق تنتقل مع النص، وبعض المنصات تشيل الألوان.</p>${sendOut()}
+    <div class="row"><button data-act="copyArticle" ${l.length ? '' : 'disabled'}>انسخي المقال كامل</button>
     ${l.length > 1 ? l.map(s => `<button data-act="copyArticle" data-id="${esc(s.id)}">نص ${esc(penOf(s.by) || 'أنتِ')} فقط</button>`).join('') + `<button class="quiet" data-act="swap">بدّلي الترتيب: ${esc(penOf((i.swap ? l[l.length - 1] : l[0]).by) || 'أنتِ')} أولًا</button>` : ''}</div></section>
   <section><h3>انستغرام</h3><p>كل صور العدد الجاهزة بكل الألوان في ملف واحد، بمقاس ${SIZES[size].name}.</p>
     <div class="row"><button class="main" data-act="packAll">نزّلي كل الصور</button><button data-act="copyCaption">انسخي نص التعليق</button><button class="quiet" data-go="images">غيّري المقاس</button></div></section>${mailBox()}</div></div>`;
@@ -491,6 +492,31 @@ async function statDel(e) {
   statNew = null; let r; try { r = await mail.call('del', { email: e }); } catch { r = {}; }
   toast(r.ok ? 'انحذف من المشتركين' : 'ما انحذف. جرّبي مرة ثانية.'); await statsLoad(true);
 }
+// ---------- من النص المكتمل إلى محرّر المنصة ----------
+const EDITORS = [['kitabh', 'انشري على كتابة', 'https://kitabh.com/editor/create'], ['substack', 'انشري على سبستاك', 'https://shathrat101.substack.com/publish/post?type=newsletter']];
+function sendOut() {
+  const l = sheets().filter(s => s.text); if (!l.length) return '';
+  if (!l.every(s => s.done)) return '<p class="tag">أنهي النص أول من صفحة الكتابة، وتطلع لك أزرار النشر هنا.</p>';
+  const hers = allSheets().some(s => s.by !== uid && !shown(s));
+  return `<div class="row">${EDITORS.map(([k, n, u]) => `<a class="btn go" data-out="${k}" href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}<button data-act="copyTitle">انسخي العنوان</button></div>
+    <p class="tag">الزر ينسخ العدد بتنسيقه ويفتح لك صفحة المحرّر، وما عليك إلا اللصق. العنوان له خانة لحاله هناك، انسخيه من هنا.${hers ? ' نص صديقتك مو ضمنه لأنه لسا مخفي عنك.' : ''}</p>`;
+}
+// نسخ فوري بنفس الضغطة، لأن الصفحة الجديدة تاخذ التركيز والمتصفح يرفض النسخ بعدها
+function copyNow(text, html) {
+  let ok = false; const s = getSelection(), was = s.rangeCount ? s.getRangeAt(0) : null, x = document.createElement('span');
+  const put = e => { e.preventDefault(); e.stopImmediatePropagation(); e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', text); ok = true; };
+  x.textContent = '.'; x.style.cssText = 'position:fixed;opacity:0'; document.body.append(x); s.selectAllChildren(x);
+  addEventListener('copy', put, true); try { document.execCommand('copy'); } catch {} removeEventListener('copy', put, true);
+  x.remove(); s.removeAllRanges(); if (was) s.addRange(was);
+  return ok;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('a[data-out]'); if (!b) return;
+  const a = article();
+  if (copyNow(a.text, a.html)) return toast('انتسخ العدد بتنسيقه، الصقيه في المحرّر');
+  e.preventDefault(); toast('المتصفح منع النسخ. انسخي المقال من صفحة النشر ثم افتحي المنصة.');
+});
+
 async function copy(text, html) {
   try {
     if (html && window.ClipboardItem) {

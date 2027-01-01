@@ -1,7 +1,7 @@
 // رسالة العدد: رأس مرسوم بخط شذرات (البريد ما يدعم الخطوط الخاصة)، وتحته النص بالتنسيق نفسه.
 let headWas = '', headOut = '';
 async function mailHead(a, m) {
-  const key = JSON.stringify([a.id, a.title, a.date, a.thumb?.length, m.headPhoto, m.headName, m.headTitle, m.headDate, m.headH, m.h1, m.h2, m.hInk]); if (key === headWas) return headOut;
+  const key = JSON.stringify([a.id, a.title, a.date, a.pen, a.thumb?.length, m.headPen, m.headPhoto, m.headName, m.headTitle, m.headDate, m.headH, m.h1, m.h2, m.hInk]); if (key === headWas) return headOut;
   await artReady;
   const W = 1200, H = m.headH * 10, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W; c.height = H; x.direction = 'rtl';
   const F = 'Hail, serif', put = (t, z, px, y, col, al) => { x.font = `${z}px ${F}`; x.fillStyle = col; x.textAlign = al; x.fillText(t, px, y); };
@@ -17,9 +17,9 @@ async function mailHead(a, m) {
   // العنوان يصغر لين يدخل بسطرين كحد أقصى
   let z = 100, lines; const split = () => { x.font = `${z}px ${F}`; const r = []; let l = ''; for (const w of (a.title || '').split(/\s+/)) { if (l && x.measureText(l + ' ' + w).width > W - 140) { r.push(l); l = w; } else l = l ? l + ' ' + w : w; } r.push(l); return r; };
   while ((lines = split()).length > 2 && z > 44) z -= 6;
-  const low = m.headDate ? 130 : 70;
+  const low = m.headDate || m.headPen && a.pen ? 130 : 70;
   if (m.headTitle) lines.forEach((l, i) => put(l, z, W - 70, H - low - (lines.length - 1 - i) * z * 1.3, m.hInk, 'right'));
-  if (m.headDate) put(hijri(a.date), 44, W - 70, H - 54, m.hInk + 'c0', 'right');
+  const by = [m.headDate && hijri(a.date), m.headPen && a.pen].filter(Boolean).join('، '); if (by) put(by, 44, W - 70, H - 54, m.hInk + 'c0', 'right');
   let q = .86, out; do { out = c.toDataURL('image/jpeg', q); q -= .1; } while (out.length > 160000 && q > .4);
   headWas = key; return headOut = out;
 }
@@ -81,7 +81,7 @@ async function mailBuild(a, origin, m = mailClean(), draft) {
   const pre = m.pre.trim() ? `<div style="display:none;max-height:0;overflow:hidden">${richEsc(m.pre)}</div>` : '';
   const html = mailPaper(m, pre + m.order.map(k => P[k] || '').join('\n'), `${m.why.trim() ? `<span data-k="why">${mailPara(m.why)}</span><br>` : ''}${mailLinks(m)}`, inks);
   const gist = m.bodyAll ? richPlain(richClean(a.html || '')).replace(/⟦\d+⟧/g, '') : '';
-  return { id: a.id, from: m.from.trim(), subject: (m.subject.replaceAll('{العنوان}', title).replace(/\s+/g, ' ').trim() || title).slice(0, 240), html: draft ? html : mailPlain(html), head: head.split(',')[1] || '', text: [title, m.hi, m.subOn && sub, gist, go, m.exTitle, m.exText, m.sign, `${m.no}: {{no}}`].filter(Boolean).join('\n\n') };
+  return { id: a.id, from: m.from.trim(), subject: (m.subject.replaceAll('{العنوان}', title).replaceAll('{الكاتبة}', a.pen || '').replace(/\s+/g, ' ').trim() || title).slice(0, 240), html: draft ? html : mailPlain(html), head: head.split(',')[1] || '', text: [title, m.hi, m.subOn && sub, gist, go, m.exTitle, m.exText, m.sign, `${m.no}: {{no}}`].filter(Boolean).join('\n\n') };
 }
 // الترحيب والتأكيد: تنحفظ جاهزة مع الشكل، وأداة جيميل ترسلها مثل ما هي. {{go}} رابط التأكيد، و{{no}} رابط الإلغاء
 function mailNote(m, kind, draft) {

@@ -10,4 +10,4 @@ window.FIREBASE = {
 // رابط أداة الإرسال في جيميل شذرات (gmail/mail.gs). إذا كان فاضي، الاشتراك والإرسال ما يظهرون.
 window.MAIL = 'https://script.google.com/macros/s/AKfycbzKhQpYOFqZGGUTw5SfwnD54cW-12xiqzj3nK9QHz0uDcrkrl04ro2OmE_V5lDsGuW9/exec';
 // خانة الاشتراك في المدونة: false مخفية عن الناس، true ظاهرة
-window.MAIL_OPEN = false;
+window.MAIL_OPEN = true;

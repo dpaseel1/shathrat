@@ -5,7 +5,7 @@ const PROJECT = 'shathrat-e6f6e', SITE = 'https://shathrat101.web.app', NAME = '
 const DAILY = 30;    // أكثر عدد لرسائل التأكيد باليوم، عشان ما أحد يستنزف حد جيميل
 const KEEP = 10;     // نتركها من حد اليوم لرسائل التأكيد
 const ON = 'on', WAIT = 'wait', MOST = 800; // سقف المشتركين، أبعد بكثير من حد جيميل
-const OPEN = false;  // القفل: ما تنرسل رسالة تأكيد ولا ترحيب لأي أحد لين تعتمد الكاتبتان
+const OPEN = true;   // الاشتراك مفتوح، بإذن الكاتبتين. الترحيب ما ينرسل إلا إذا شغّلوه من «تعديل النشرة»
 const HOUR = 3600000, EXEC = 'https://script.google.com/macros/s/AKfycbzKhQpYOFqZGGUTw5SfwnD54cW-12xiqzj3nK9QHz0uDcrkrl04ro2OmE_V5lDsGuW9/exec';
 
 const props = () => PropertiesService.getScriptProperties();

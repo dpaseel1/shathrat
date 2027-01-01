@@ -5,7 +5,7 @@ const ls = { get(k) { try { return localStorage.getItem('shadharat:' + k); } cat
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 const nice = d => hijri(d, true);
-const count = t => (t || '').split(/\s+/).filter(Boolean).length;
+const count = wordsIn;
 
 const COLLS = ['issues', 'sheets', 'cards', 'notes', 'ideas', 'people', 'remarks'];
 const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل من القاعدة
@@ -45,6 +45,14 @@ const opener = i => (startOf(i) === 'bayt' ? [i?.sadr, i?.ajz].filter(Boolean).j
 const startFields = () => startOf(issue()) === 'bayt' ? [['sadr', 'الصدر', 'صدرُ البيتِ يُكتبُ هنا'], ['ajz', 'العجز', 'وعجزُه يستقرُّ هنا'], ['poet', 'الشاعر', 'اسم الشاعر']] : [['idea', STARTS[startOf(issue())][0], STARTS[startOf(issue())][1], 2], ['poet', 'المصدر', 'المصدر أو القائل (اختياري)']];
 const penOf = id => get('people', id)?.pen || names[id] || (id === uid ? '' : 'صديقتك');
 
+// سجل الكتابة لكل يوم: [ثواني الكتابة، الكلمات اللي انضافت]. السكتة الأطول من دقيقة ما تنحسب
+let lastKey = 0, workMs = 0;
+function workLog(id, text) {
+  const s = get('sheets', id), log = { ...s?.log }, d = today(), t = log[d] || [0, 0], now = Date.now(), gap = now - lastKey; lastKey = now;
+  if (gap > 0 && gap < 60000) workMs += gap;
+  const sec = Math.floor(workMs / 1000); workMs -= sec * 1000;
+  log[d] = [t[0] + sec, Math.max(0, t[1] + count(text) - count(s?.text))]; return log;
+}
 const flying = {}, timers = {};
 function edit(c, id, patch, wait = 0) {
   const k = c + '/' + id;
@@ -120,7 +128,7 @@ function signature() {
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf, c.photo?.length]), sheets().map(s => s.id)],
     t === 'publish' && [mailS, arcOn, allSheets().map(s => [s.id, s.done, s.pub, penOf(s.by), get('archive', ownId(cur, s.by))?.pub]), issue()?.pub],
     t === 'home' && [arcOn, all('cards').map(c => [c.issue, c.ok]), issues().map(i => [i.id, i.pub, sheetState(i.id), get('archive', ownId(i.id))?.pub])],
-    (t === 'stats' || t === 'people') && [statS, statFind, statNew, arcOn],
+    (t === 'stats' || t === 'people') && [statS, statFind, statNew, arcOn, repMode, repKey, repMode && [S.archive.size, S.suggest.size, all('people').map(p => p.pen)]],
     t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at, a.pub])],
     readerAsks().length, t === 'asks' && readerAsks().map(x => x.id), (t === 'ideas' || t === 'asks') && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
 }
@@ -166,7 +174,7 @@ function refresh() {
     const s = get('sheets', e.dataset.sheet), t = s?.text ? htmlOf(s) : '';
     if (e.dataset.raw !== t) { e.dataset.raw = t; e.innerHTML = t ? richClean(t) : 'ما كتبت شي بعد'; e.classList.toggle('empty', !t); }
   });
-  main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة ${ar(Math.max(1, Math.round(n / 180)))} د` : ''; });
+  main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة حوالي ${ar(minsOf(n))} د` : ''; });
   presence(); paint(); openSuggest();
   if (tab() === 'images' && cur) preview();
   if (['archive', 'publish', 'stats', 'people', 'home', 'look', 'letter'].includes(tab())) openArchive();
@@ -539,8 +547,72 @@ async function statsLoad(force) {
   if (tab() === 'stats' || tab() === 'people') draw();
 }
 const lastDays = n => Array.from({ length: n }, (_, i) => new Date(Date.now() + 108e5 - (n - 1 - i) * 864e5).toISOString().slice(0, 10)); // بتوقيت الرياض
+// ---------- التقارير: شهر أو سنة بالهجري ----------
+let repMode = '', repKey = '', repRows = [];
+const hKey = iso => { const h = hijriOf(iso); return h ? `${h.y}-${String(h.m).padStart(2, '0')}` : ''; }, dayOf = t => new Date(t + 108e5).toISOString().slice(0, 10); // بتوقيت الرياض
+const keyName = k => k.length < 5 ? `سنة ${ar(+k).replace(/٬/g, '')}` : `${HMONTHS[+k.slice(5) - 1]} ${ar(+k.slice(0, 4)).replace(/٬/g, '')}`;
+const keyBack = k => { const y = +k.slice(0, 4), m = +k.slice(5); return k.length < 5 ? String(y - 1) : m > 1 ? `${y}-${String(m - 1).padStart(2, '0')}` : `${y - 1}-12`; };
+const posts = () => all('archive').filter(a => a.pub && (a.type === 'essay' || a.type === 'issue') && a.date);
+const penIn = a => a.pen || get('people', a.by)?.pen || richPlain(richClean(a.html || '')).match(/بقلم[:\s]*([\u0621-\u064a\u064b-\u0652]+)/)?.[1] || '';
+const span = s => s < 60 ? `${ar(Math.round(s))} ثانية` : s < 3600 ? `${ar(Math.round(s / 60))} د` : `${ar(Math.floor(s / 3600))} س${Math.round(s % 3600 / 60) ? ` و${ar(Math.round(s % 3600 / 60))} د` : ''}`;
+function repKeys() { // من أول عدد منشور أو أول زيارة إلى هذا الشهر
+  const now = hKey(dayOf(Date.now())), first = [...posts().map(a => hKey(a.date)), ...Object.keys(statS?.months || {}), ...Object.keys(statS?.days || {}).map(d => hKey(d + '-01'))].filter(Boolean).sort()[0] || now, out = [];
+  for (let k = now; k >= first && out.length < 400; k = keyBack(k)) out.push(k);
+  return repMode === 'y' ? [...new Set(out.map(k => k.slice(0, 4)))] : out;
+}
+function report(key) {
+  const m = statS || {}, hit = k => !!k && k.startsWith(key), r = { key, v: 0, u: 0, mail: 0, bars: {}, wd: Array(7).fill(0), hr: Array(24).fill(0), src: {}, dev: {}, cc: {}, act: {}, n: {}, pages: {}, subs: null };
+  const add = (o, x) => { for (const k in x) o[k] = (o[k] || 0) + x[k]; };
+  for (const mo in m.days) for (const d in m.days[mo]) { const iso = `${mo}-${d}`, k = hKey(iso), t = m.days[mo][d]; if (!hit(k)) continue; r.v += t[0]; r.u += t[1]; r.mail += t[2]; r.wd[new Date(iso + 'T12:00:00Z').getUTCDay()] += t[0]; const b = key.length < 5 ? k : iso; r.bars[b] = (r.bars[b] || 0) + t[0]; }
+  for (const k of Object.keys(m.months || {}).sort()) { if (k.slice(0, key.length) <= key && m.months[k].subs != null) r.subs = m.months[k].subs; if (!hit(k)) continue; const x = m.months[k]; for (const o of ['src', 'dev', 'cc', 'act']) add(r[o], x[o]); (x.hr || []).forEach((n, i) => { r.hr[i] += n; }); for (const o of ['in', 'neu', 'sec', 'timed', 'done', 'join', 'gone', 'add', 'del', 'open', 'sent', 'to']) r.n[o] = (r.n[o] || 0) + (x[o] || 0); }
+  if (hit(m.now)) r.subs = m.people ? m.people.length : r.subs;
+  for (const k in m.reads) if (hit(k)) for (const id in m.reads[k]) { const p = r.pages[id] ||= [0, 0, 0, 0, 0, 0]; m.reads[k][id].forEach((n, i) => { p[i] += n; }); }
+  // الكتابة: المنشور من الأرشيف، والوقت والكلمات من سجل كل ورقة
+  const pens = new Map(), who = pen => { if (!pens.has(pen)) pens.set(pen, { pub: 0, words: 0, sec: 0, typed: 0, days: new Set(), done: 0, ideas: 0, notes: 0 }); return pens.get(pen); };
+  const at = t => t && hit(hKey(dayOf(t)));
+  for (const a of posts()) if (hit(hKey(a.date))) { const w = who(penIn(a) || 'بدون اسم'); w.pub++; w.words += a.html ? wordsIn(richPlain(richClean(a.html))) : 0; }
+  for (const s of S.sheets.values()) { const mineDays = Object.entries(s.log || {}).filter(([d]) => hit(hKey(d))); if (!mineDays.length && !at(s.doneAt)) continue; const w = who(penOf(s.by) || 'أنا'); mineDays.forEach(([d, t]) => { w.sec += t[0]; w.typed += t[1]; w.days.add(d); }); if (s.done && at(s.doneAt)) w.done++; }
+  for (const i of S.ideas.values()) if (i.by && at(i.first)) who(penOf(i.by) || 'أنا').ideas++;
+  for (const i of S.remarks.values()) if (i.by && at(i.first)) who(penOf(i.by) || 'أنا').notes++;
+  r.pens = [...pens].sort((a, b) => a[0].localeCompare(b[0], 'ar')); r.pub = r.pens.reduce((n, p) => n + p[1].pub, 0);
+  r.asks = [...S.suggest.values()].filter(x => at(sentAt(x))).length;
+  return r;
+}
+const SRCN = { mail: 'النشرة', insta: 'إنستغرام', wa: 'واتساب', kitabh: 'كتابة', substack: 'سبستاك', x: 'إكس', search: 'محركات البحث', direct: 'الرابط مباشرة', other: 'مواقع ثانية' }, DEVN = { phone: 'جوال', tablet: 'آيباد أو تابلت', desktop: 'كمبيوتر' }, ACTN = { share: 'شاركوا عدد', join: 'ضغطوا «اشترك»', ask: 'أرسلوا اقتراح', find: 'بحثوا في المدونة', kitabh: 'فتحوا كتابة', substack: 'فتحوا سبستاك', instagram: 'فتحوا إنستغرام', whatsapp: 'فتحوا واتساب' };
+const CCN = { EU: 'أوروبا', AM: 'الأمريكتان', ZZ: 'أماكن ثانية' }, land = c => { try { return CCN[c] || new Intl.DisplayNames('ar', { type: 'region' }).of(c); } catch { return c; } };
+const WDN = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'], hourSay = h => `${ar(h % 12 || 12)} ${h < 4 ? 'بعد منتصف الليل' : h < 12 ? 'صباحًا' : h < 16 ? 'ظهرًا' : h < 19 ? 'عصرًا' : 'مساءً'}`;
+const ranked = (o, names) => Object.entries(o).filter(x => x[1]).sort((a, b) => b[1] - a[1]).map(([k, n]) => [typeof names === 'function' ? names(k) : names[k] || k, n]);
+function repView() {
+  const keys = repKeys(), key = repKey = keys.includes(repKey) ? repKey : keys[0], r = report(key), old = keys.includes(keyBack(key)) ? report(keyBack(key)) : null, year = repMode === 'y', back = year ? 'السنة اللي قبلها' : 'الشهر اللي قبله';
+  const name = id => id === 'about' ? 'سيرة المِحبرة' : get('archive', id)?.title || 'عدد محذوف', avg = x => { const l = Object.entries(x.pages).filter(p => p[0] !== 'about'), n = l.reduce((t, p) => t + p[1][3], 0); return n ? l.reduce((t, p) => t + p[1][2], 0) / n : 0; }; // للأعداد فقط، بدون الرئيسية
+  const box = (n, v, was) => `<div><dt>${n}</dt><dd>${v}</dd>${was ? `<dd class="was">${back}: ${was}</dd>` : ''}</div>`, num = (n, f) => box(n, ar(f(r)), old && f(old) ? ar(f(old)) : '');
+  const sum = l => l.reduce((n, x) => n + x[1], 0), list = (t, l) => l.length ? `<div><h4>${t}</h4><ul class="rank">${l.slice(0, 10).map(([n, v]) => `<li><span>${esc(n)}</span><b>${ar(v)}</b><i style="width:${Math.max(1, v / l[0][1] * 100)}%"></i></li>`).join('')}</ul></div>` : '';
+  const src = ranked(r.src, SRCN), dev = ranked(r.dev, DEVN), cc = ranked(r.cc, land), act = ranked(r.act, ACTN), pages = Object.entries(r.pages).sort((a, b) => b[1][0] - a[1][0]).slice(0, year ? 20 : 10), topH = r.hr.indexOf(Math.max(...r.hr)), topD = r.wd.indexOf(Math.max(...r.wd));
+  // أعمدة الشهر بالأيام، والسنة بالأشهر
+  let bars = []; if (year) bars = Array.from({ length: 12 }, (_, i) => `${key}-${String(i + 1).padStart(2, '0')}`).map(k => [keyName(k), r.bars[k] || 0]);
+  else for (let d = 1, last = ''; d <= 30; d++) { const iso = hijriIso(+key.slice(0, 4), +key.slice(5), d); if (iso === last) break; last = iso; bars.push([nice(iso), r.bars[iso] || 0]); }
+  const top = Math.max(1, ...bars.map(b => b[1])), table = (h, rows) => `<div class="wide"><table><thead><tr>${h.map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr><th scope="row">${esc(x[0])}</th>${x.slice(1).map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const n = r.n, subs = [['انضمّوا من المدونة', n.join], ['أضفتوهم أنتما', n.add], ['ألغوا الاشتراك', n.gone], ['حذفتوهم أنتما', n.del], ['أعداد انرسلت', n.sent], ['رسائل وصلت', n.to], ['مرّات الفتح (تقريبية)', n.open]].filter(x => x[1]);
+  repRows = [['التقرير', keyName(key)], [], ['المدونة'], ['الزيارات', r.v], ['الزوّار', r.u], ['زوّار جدد', n.neu || 0], ['دخلوا من البريد', r.mail], ['متوسط القراءة بالثواني', Math.round(avg(r))], ['كمّلوا العدد', n.done || 0], ['المشتركون', r.subs ?? ''], ['اقتراحات القرّاء', r.asks], ...subs,
+    [], ['من وين جو'], ...src, [], ['الأجهزة'], ...dev, [], ['البلدان'], ...cc, [], ['وش سووا'], ...act, [], ['العدد', 'القراءات', 'من البريد', 'كمّلوه', 'متوسط الثواني', 'المشاركات'], ...Object.entries(r.pages).sort((a, b) => b[1][0] - a[1][0]).map(([id, v]) => [name(id), v[0], v[1], v[4], v[3] ? Math.round(v[2] / v[3]) : 0, v[5]]),
+    [], [year ? 'الشهر' : 'اليوم', 'الزيارات'], ...bars, [], ['الساعة', 'الزيارات'], ...r.hr.map((v, h) => [hourSay(h), v]), [], ['الكاتبة', 'أعداد منشورة', 'كلمات منشورة', 'كلمات انكتبت', 'دقائق الكتابة', 'أيام كتبت فيها', 'نصوص انتهت', 'أفكار', 'تعليقات'], ...r.pens.map(([p, w]) => [p, w.pub, w.words, w.typed, Math.round(w.sec / 60), w.days.size, w.done, w.ideas, w.notes])];
+  return `<h2 class="repT">تقرير ${esc(keyName(key))}</h2>
+  <dl class="nums">${num('الزيارات', x => x.v)}${num('الزوّار', x => x.u)}${num('أعداد انتشرت', x => x.pub)}${r.subs == null ? '' : box('المشتركون', ar(r.subs), old?.subs ? ar(old.subs) : '')}${avg(r) ? box('متوسط القراءة', span(avg(r)), old && avg(old) ? span(avg(old)) : '') : ''}</dl>
+  <section><h3>كتابتكم</h3>${r.pens.length ? table(['الكاتبة', 'أعداد منشورة', 'كلماتها', 'وقت الكتابة', 'أيام الكتابة', 'أفكار وتعليقات'], r.pens.map(([p, w]) => [p, ar(w.pub), ar(w.words), w.sec ? span(w.sec) : '', w.days.size ? ar(w.days.size) : '', w.ideas + w.notes ? ar(w.ideas + w.notes) : ''])) : '<p>ما فيه كتابة مسجّلة في هذي المدة.</p>'}</section>
+  <section><h3>زيارات المدونة</h3><p class="tag" id="statTip" role="status">${r.v ? `مرّي على أي ${year ? 'شهر' : 'يوم'} وتطلع أرقامه هنا.` : 'ما فيه زيارات مسجّلة في هذي المدة.'}</p>${r.v ? `<div class="bars" role="group" aria-label="الزيارات">${bars.map(b => { const t = esc(`${b[0]}: ${ar(b[1])} زيارة`); return `<button type="button" data-tip="${t}" aria-label="${t}"><i style="height:${b[1] ? Math.max(3, b[1] / top * 100) : 0}%"></i></button>`; }).join('')}</div><p class="ends tag"><span>${esc(bars[0][0])}</span><span>الأعلى: ${ar(top)}</span><span>${esc(bars.at(-1)[0])}</span></p><p>أكثر يوم يزورونكم فيه ${WDN[topD]}${Math.max(...r.hr) ? `، وأكثر وقت الساعة ${hourSay(topH)}` : ''}.${n.neu ? ` ومن ${ar(n.in)} دخول، ${ar(n.neu)} أول مرة يزورونكم.` : ''}</p>` : ''}</section>
+  ${pages.length ? `<section><h3>الأكثر قراءة</h3>${table(['العدد', 'القراءات', 'كمّلوه', 'متوسط القراءة', 'المشاركات'], pages.map(([id, v]) => [name(id), ar(v[0]), ar(v[4]), v[3] ? span(v[2] / v[3]) : '', ar(v[5])]))}</section>` : ''}
+  ${sum(src) || sum(act) ? `<section><h3>القرّاء</h3><div class="two-col">${list('من وين جو', src)}${list('وش سووا', act)}${list('وين هم', cc)}${list('أجهزتهم', dev)}</div></section>` : ''}
+  ${subs.length || r.asks ? `<section><h3>النشرة والاقتراحات</h3><table><tbody>${[...subs, ...(r.asks ? [['اقتراحات القرّاء', r.asks]] : [])].map(x => `<tr><th scope="row">${x[0]}</th><td>${ar(x[1])}</td></tr>`).join('')}</tbody></table></section>` : ''}
+  <div class="row noprint"><button class="main" data-act="repPdf">نزّلي التقرير PDF</button><button data-act="repCsv">نزّليه Excel</button></div>`;
+}
+const repBar = () => `<div class="repbar noprint"><div class="who2" role="group" aria-label="المدة">${[['', 'آخر ٣٠ يوم'], ['m', 'تقرير شهر'], ['y', 'تقرير سنة']].map(([k, n]) => `<button data-act="repSet" data-id="${k}" aria-pressed="${repMode === k}">${n}</button>`).join('')}</div>${repMode ? `<select id="repKey" aria-label="${repMode === 'y' ? 'السنة' : 'الشهر'}">${repKeys().map((k, i) => `<option value="${k}" ${k === repKey || (!i && !repKeys().includes(repKey)) ? 'selected' : ''}>${esc(keyName(k))}</option>`).join('')}</select>` : ''}</div>`;
+function repCsv() {
+  const cell = c => { const t = String(c ?? ''); return `"${(/^[=+\-@]/.test(t) ? "'" + t : t).replace(/"/g, '""')}"`; };
+  return save(`تقرير ${keyName(repKey)}.csv`, new Blob(['\ufeff' + repRows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+}
 function statsView() {
-  const m = statS, wrap = t => `<div class="wrap stats">${t}</div>`;
+  const m = statS, wrap = t => `<div class="wrap stats">${repBar()}${t}</div>`;
+  if (repMode && (!mail || m)) return wrap(`${m?.err ? '<p class="tag">ما وصلنا لأرقام القرّاء الآن، وهذي أرقام الكتابة. <button class="quiet noprint" data-act="statFresh">جرّبي مرة ثانية</button></p>' : ''}${repView()}`);
   if (!mail) return wrap('<p>الإحصائيات تشتغل من الموقع المنشور.</p>');
   if (!m) return wrap('<p>نجمع الأرقام…</p>');
   if (m.err) return wrap('<p>ما قدرنا نوصل للأرقام الآن.</p><p><button data-act="statFresh">جرّبي مرة ثانية</button></p>');
@@ -1040,7 +1112,7 @@ const ACT = {
     const s = get('sheets', mine());
     if (s?.done) { edit('sheets', mine(), { done: false }); return toast('رجع مسودة، وما عاد يظهر لصديقتك'); }
     if (!s?.text?.trim()) return toast('اكتبي نصّك أول');
-    edit('sheets', mine(), { done: true }); toast('انتهى نصّك، وصار يظهر لصديقتك', () => { edit('sheets', mine(), { done: false }); draw(); });
+    edit('sheets', mine(), { done: true, doneAt: Date.now() }); toast('انتهى نصّك، وصار يظهر لصديقتك', () => { edit('sheets', mine(), { done: false }); draw(); });
   },
   peek() { ls.set('peek:' + cur, '1'); },
   start: k => edit('issues', cur, { kind: k }),
@@ -1079,6 +1151,7 @@ const ACT = {
   arcCopy(id) { const h = (get('archive', id).html || '').replace(/⟦\d+⟧/g, ''); return copy(richPlain(h), richClean(h, { out: true })); },
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
   askKeep(id) { const x = get('suggest', id); edit('ideas', rid(), { topic: '', idea: x.text, sadr: '', ajz: '', poet: '', from: x.name || 'بدون اسم', by: uid, first: Date.now(), love: {} }); edit('suggest', id, { gone: true }); draw(true); toast('احتفظنا بالاقتراح'); },
+  repSet(k) { repMode = k || ''; repKey = ''; }, repPdf: () => { const t = document.title; document.title = `تقرير ${keyName(repKey)}`; print(); document.title = t; }, repCsv,
   statFresh: () => statsLoad(true), statRead: () => statRead($('#statText').value), statAdd: statSave, statNo: () => { statNew = null; }, statDel,
   lookUp: id => lookMove(id, -1), lookDown: id => lookMove(id, 1), lookSave, lookBack, lookMe,
   lookUndo() { D().v = null; ls.set(tab(), ''); lookOpen(); },
@@ -1137,8 +1210,8 @@ document.addEventListener('input', e => {
   if (e.target.id === 'arcFind') { arcFind = e.target.value; return draw(); }
   const w = e.target.closest?.('[data-rich]');
   if (w) {
-    const html = richClean(w.innerHTML); w.dataset.raw = html; blank(w); keepOld(w.dataset.rich, richText(html));
-    edit('sheets', w.dataset.rich, { html, text: richText(html) }, 500);
+    const html = richClean(w.innerHTML), text = richText(html); w.dataset.raw = html; blank(w); keepOld(w.dataset.rich, text);
+    edit('sheets', w.dataset.rich, { html, text, log: workLog(w.dataset.rich, text) }, 500);
     tell({ typing: cur }); clearTimeout(typing); typing = setTimeout(() => tell({ typing: null }), 2500);
     return draw();
   }
@@ -1148,6 +1221,7 @@ document.addEventListener('input', e => {
 });
 for (const ev of ['pointerover', 'focusin', 'click']) document.addEventListener(ev, e => { const b = e.target.closest?.('[data-tip]'); if (b) $('#statTip').textContent = b.dataset.tip; });
 document.addEventListener('change', e => {
+  if (e.target.id === 'repKey') { repKey = e.target.value; return draw(true); }
   if (e.target.id === 'lookPage') { D().page = e.target.value; toolShut(); return lookFrame({ go: D().page }); }
   if (e.target.dataset?.who) return whoName(e.target);
   if (e.target.id === 'statHello') { statNew.hello = e.target.checked; draw(true); return $('#statHello')?.focus(); }

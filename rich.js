@@ -20,7 +20,10 @@ function hijriIso(y, m, d) {
 const bare = t => (t || '').replace(/<[^>]+>/g, ' ').replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
 // الدوال: {الاسم} يتعبّى لكل قارئ في البريد، و{الكاتبة} من العدد. والعنوان والتاريخ ومدة القراءة يطلعون لحالهم في النشرة
 const WORDS = [['الاسم', 'اسم القارئ'], ['الكاتبة', 'اسم الكاتبة']];
-const readCount = h => Math.max(1, Math.round(richPlain(richClean(h || '')).split(/\s+/).filter(Boolean).length / 180)), readMins = h => readCount(h).toLocaleString('ar-EG');
+// الكلمات اللي فيها حروف أو أرقام فقط، فالرموز ومكان الصور ما تنعدّ. و ﷺ أربع كلمات لأنها تنقرأ كذا
+const wordsIn = t => (t || '').replace(/⟦\d+⟧/g, ' ').split(/\s+/).reduce((n, w) => n + (w.includes('ﷺ') ? 4 : /[\p{L}\p{N}]/u.test(w) ? 1 : 0), 0);
+// ١٨٠ كلمة في الدقيقة: متوسط القراءة الصامتة بالعربية ١٨١ (Brysbaert 2019). نفس الحساب في الكتابة والمدونة والنشرة
+const minsOf = n => Math.max(1, Math.round(n / 180)), readCount = h => minsOf(wordsIn(richPlain(richClean(h || '')))), readMins = h => readCount(h).toLocaleString('ar-EG');
 const readTime = h => { const n = readCount(h); return n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتان' : `${n.toLocaleString('ar-EG')} ${n < 11 ? 'دقائق' : 'دقيقة'}`; };
 const fillWords = (t, a, name, safe = x => x) => (t || '').replace(/\{\s*(الاسم|العنوان|الكاتبة|التاريخ|القراءة)\s*\}/g, (_, k) => safe(k === 'الاسم' ? name : k === 'العنوان' ? a.title || '' : k === 'الكاتبة' ? a.pen || '' : k === 'التاريخ' ? hijri(a.date) : readTime(a.html)));
 // الاسم الأول بالعربية، أو فاضي. «عبد الله» و«أم كلثوم» يبقون كلمتين
@@ -153,6 +156,7 @@ const ico = d => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" st
 const RB = (cmd, name, face) => `<button type="button" data-rt="${cmd}" title="${name}" aria-label="${name}">${face}</button>`;
 const RM = (id, name, face, body) => `<span class="menu"><button type="button" data-menu="${id}" title="${name}" aria-label="${name}" aria-expanded="false">${face}</button><span class="drop ${id}" hidden>${body}</span></span>`;
 const richBar = () => `<div class="fmt" role="toolbar" aria-label="تنسيق النص">
+  ${RM('face', 'خط الكتابة', 'الخط ▾', '<button type="button" data-face="hail">خط شذرات</button><button type="button" data-face="sakkal">صقال المجلة</button><label data-facefile hidden>الخط مو موجود في هذا الجهاز. اختاري ملفه مرة وحدة:<input type="file" accept=".ttf,.otf,.woff,.woff2" multiple></label><small data-facesay role="status">للكتابة فقط، والنشر دايم بخط شذرات.</small>')}
   ${RM('style', 'نوع الفقرة', 'النمط ▾', RB('block:div', 'نص عادي', 'نص عادي') + RB('block:h2', 'عنوان', 'عنوان') + RB('block:h3', 'عنوان فرعي', 'عنوان فرعي') + RB('block:blockquote', 'اقتباس', 'اقتباس'))}
   ${RM('size', 'حجم الخط', 'الحجم ▾', RB('fontSize:2', 'صغير', 'صغير') + RB('fontSize:3', 'عادي', 'عادي') + RB('fontSize:5', 'كبير', 'كبير') + RB('fontSize:6', 'كبير جدًا', 'كبير جدًا'))}
   ${RB('bold', 'غامق', '<b>غ</b>')}${RB('italic', 'مائل', '<i>م</i>')}${RB('underline', 'تحته خط', '<u>ت</u>')}
@@ -161,6 +165,7 @@ const richBar = () => `<div class="fmt" role="toolbar" aria-label="تنسيق ا
   ${RM('link', 'رابط (Ctrl+K)', ico('M8.500 11.500a3.500 3.500 0 0 0 5 0l3-3a3.500 3.500 0 0 0-5-5l-1 1M11.500 8.500a3.500 3.500 0 0 0-5 0l-3 3a3.500 3.500 0 0 0 5 5l1-1'), '<label>الكلمة<input data-lktext placeholder="النص اللي يظهر" autocomplete="off"></label><label>الرابط<input data-lkurl dir="ltr" inputmode="url" placeholder="https://" autocomplete="off"></label><button type="button" class="main" data-lk="set">حفظ الرابط</button><button type="button" data-lk="open">افتحي الرابط</button><button type="button" data-lk="cut">إزالة الرابط</button>')}
   ${RB('undo', 'تراجع', ico('M13 5l4 4l-4 4M17 9H8a4 4 0 0 0 0 8h2'))}${RB('redo', 'إعادة', ico('M7 5L3 9l4 4M3 9h9a4 4 0 0 1 0 8h-2'))}
   ${RM('more', 'المزيد', '⋯', [['strikeThrough', 'مشطوب'], ['insertUnorderedList', 'قائمة نقطية'], ['insertOrderedList', 'قائمة مرقّمة'], ['justifyRight', 'محاذاة لليمين'], ['justifyCenter', 'توسيط'], ['justifyLeft', 'محاذاة لليسار'], ['justifyFull', 'ضبط الطرفين'], ['indent', 'زيادة الإزاحة'], ['outdent', 'تقليل الإزاحة'], ['superscript', 'نص مرتفع'], ['subscript', 'نص منخفض'], ['removeFormat', 'مسح التنسيق']].map(([c, n]) => RB(c, n, n)).join(''))}
+  ${RB('insertText:ﷺ', 'صلى الله عليه وسلم. وتطلع لحالها إذا كتبتيها كاملة أو كتبتي (ص)', '<span class="saw">ﷺ</span>')}
   ${RM('words', 'كلمات تتبدّل بنفسها', 'الدوال ▾', WORDS.map(([w, n]) => RB(`insertText:{${w}}`, n, n)).join(''))}
   ${RM('mujam', 'بحث في المعجم', 'معجم', '<label>الكلمة<input data-word placeholder="اكتبي كلمة" autocomplete="off"></label><button type="button" class="main" data-look="siwar">معاجم سِوار</button><button type="button" data-look="almaany">معجم المعاني</button>')}<button type="button" data-spell title="تدقيق إملائي">إملاء</button>
 </div>`;
@@ -210,6 +215,7 @@ function richState() {
 const linkAt = () => { const n = getSelection().anchorNode, e = n?.nodeType === 1 ? n : n?.parentElement; return e?.closest('[data-rich] a'); };
 let lkNow = null;
 function fillMenu(id, d) {
+  if (id === 'face') faceShow(d);
   const ed = richEd(), t = ed?.contains(getSelection().anchorNode) ? getSelection().toString().trim() : '';
   if (id === 'link') {
     lkNow = linkAt() || null;
@@ -251,6 +257,7 @@ document.addEventListener('click', e => {
   if (lk) { const err = richLink(lk.dataset.lk, box); if (err) { const i = box.querySelector('[data-lkurl]'); i.setCustomValidity(err); i.reportValidity(); i.oninput = () => i.setCustomValidity(''); } return; }
   if (lo) { const i = box.querySelector('[data-word]'), w = i.value.trim(); if (!w) return i.focus(); window.open(LOOK[lo.dataset.look](w), 'mujam', 'popup,width=520,height=760'); return richMenus(); }
   if (e.target.closest('[data-shut]')) return e.target.closest('dialog').close();
+  const fc = e.target.closest('[data-face]'); if (fc) return faceSet(fc.dataset.face, box);
   if (e.target.closest('[data-spell]')) { richMenus(); return spellRun(); }
   if (!e.target.closest('.drop label')) richMenus();
 });
@@ -295,6 +302,45 @@ document.addEventListener('paste', e => {
   } else if (t) X('insertText', t);
 });
 document.addEventListener('drop', e => { if (e.target.closest?.('[data-rich]') && e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+
+// ---------- خط الكتابة ----------
+// للعين وقت الكتابة فقط: ما ينحفظ مع النص ولا يطلع في النسخ والنشر. وملف صقال المجلة يبقى في الجهاز نفسه، لأن رخصته لمايكروسوفت
+const faceDb = f => new Promise((ok, no) => { const r = indexedDB.open('shadharat-face', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onerror = no; r.onsuccess = () => { const t = r.result.transaction('f', 'readwrite'), q = f(t.objectStore('f')); t.oncomplete = () => { ok(q.result); r.result.close(); }; t.onerror = t.onabort = no; }; });
+const faceBold = b => { try { const v = new DataView(b); for (let i = 0; i < v.getUint16(4); i++) { const p = 12 + 16 * i; if (v.getUint32(p) === 0x4f532f32) return v.getUint16(v.getUint32(p + 8) + 4) > 550; } } catch {} return false; };
+let faceOn = null; // هل صقال المجلة جاهز في هذا الجهاز
+const faceAdd = async l => { for (const [src, weight] of l) document.fonts.add(await new FontFace('Sakkal Writing', src, { weight }).load()); };
+const faceLoad = () => faceOn ||= (async () => {
+  let l = []; try { l = await faceDb(s => s.get('sakkal')) || []; } catch {}
+  if (l.length) { await faceAdd(l.map(b => [b, faceBold(b) ? '700' : '400'])); return true; }
+  await faceAdd([['local("Sakkal Majalla"),local("SakkalMajalla")', '400']]); await faceAdd([['local("Sakkal Majalla Bold"),local("SakkalMajalla-Bold")', '700']]).catch(() => {}); return true;
+})().catch(() => { faceOn = null; return false; });
+const faceKeep = v => { try { localStorage.setItem('shadharat:face', v); } catch {} document.body.classList.toggle('sakkal', v === 'sakkal'); };
+const faceShow = d => d.querySelectorAll('[data-face]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.face === 'sakkal') === document.body.classList.contains('sakkal')));
+async function faceSet(v, d) {
+  if (v === 'sakkal' && !await faceLoad()) { d.querySelector('[data-facefile]').hidden = false; return; }
+  faceKeep(v); faceShow(d); richMenus();
+}
+document.addEventListener('change', async e => {
+  const i = e.target.closest?.('[data-facefile] input'); if (!i?.files.length) return;
+  const d = i.closest('.drop'), say = d.querySelector('[data-facesay]');
+  try {
+    const l = await Promise.all([...i.files].map(f => { if (f.size > 5e6) throw 0; return f.arrayBuffer(); }));
+    await Promise.all(l.map(b => new FontFace('x', b.slice(0)).load())); await faceDb(s => s.put(l, 'sakkal')); faceOn = null; await faceSet('sakkal', d);
+  } catch { say.textContent = 'ما قدرنا نفتح الملف. اختاري ملف خط بصيغة ttf.'; }
+});
+try { if (localStorage.getItem('shadharat:face') === 'sakkal') faceLoad().then(ok => ok && document.body.classList.add('sakkal')); } catch {}
+
+// ---------- ﷺ ----------
+// اللي تكتب «صلى الله عليه وسلم» ثم مسافة أو علامة، أو (ص)، تطلع لها ﷺ. والتراجع يرجّعها كلمات
+const SAW = new RegExp(`(?:${['صلى', 'الله', 'عليه', 'وسلم'].map(w => w.replace(/./g, c => (c === 'ى' ? '[ىي]' : c) + '[\u064b-\u0652\u0670]*')).join('\\s+')}(?=[\\s.,،؛:!؟)\\]»"]$)|\\(ص\\)$)`);
+document.addEventListener('input', e => {
+  const b = e.target.closest?.('[data-rich],[data-c]'); if (!b || e.isComposing || !/^insert(Text|CompositionText)$/.test(e.inputType || '')) return;
+  const s = getSelection(), box = b.dataset.rich == null, n = s.anchorNode; if (box ? !b.setRangeText || !/^(text|textarea)$/.test(b.type) : n?.nodeType !== 3) return;
+  const end = box ? b.selectionEnd : s.anchorOffset, m = SAW.exec((box ? b.value : n.data).slice(0, end)); if (!m) return;
+  const tail = (box ? b.value : n.data).slice(m.index + m[0].length, end); // المسافة أو العلامة تتبدّل معها، فالمؤشر يبقى بعدها
+  if (box) b.setSelectionRange(m.index, end); else s.setBaseAndExtent(n, m.index, n, end);
+  if (!X('insertText', 'ﷺ' + tail)) { if (box) b.setSelectionRange(end, end); else s.collapse(n, end); }
+});
 
 // ---------- التدقيق الإملائي (LanguageTool) ----------
 // النص ينرسل لخدمة خارجية فقط لما تضغط الكاتبة «إملاء» وتوافق.

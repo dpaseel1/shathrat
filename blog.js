@@ -105,11 +105,11 @@ function shelf() {
 }
 const tile = x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}">${card(x)}<h3 class="sr">${esc(x.title || '')}، ${esc(day(x.date))}</h3>${x.sub && C.subs ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`;
 // البحث: العناوين فورًا، ونصوص الأعداد تنجاب مرة وحدة أول ما يبدأ القارئ يبحث
-let words = null;
+let words = null, found = false;
 async function find(t, rest) {
   const box = document.getElementById('found'), q = bare(t).trim(), same = () => box.isConnected && bare(document.getElementById('find').value).trim() === q;
   const put = (l, done) => { if (!same()) return; box.innerHTML = l.length ? `<div class="shelf">${l.map(tile).join('')}</div>` : done ? '<p>لم نجد ما تبحث عنه.. جرّب كلمةً أخرى.</p>' : '<p>نبحث لك..</p>'; covers(box); };
-  if (!q) return put(rest, true);
+  if (!q) return put(rest, true); if (!found) { found = true; tally({ a: 'act', k: 'find' }); }
   const hit = () => list.filter(x => bare([x.title, x.sub, x.words].join(' ')).includes(q));
   if (!list.every(x => x.words != null)) {
     put(hit());
@@ -127,7 +127,7 @@ function article(a) {
   const here = el.querySelector('.turn'), side = (x, w) => x ? `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><p>${w}</p>${card(x)}<span class="sr">${esc(x.title || '')}</span></a>` : '';
   load().then(l => { const n = l.findIndex(x => x.id === a.id); if (n < 0) return; here.innerHTML = side(l[n + 1], esc(C.prev)) + side(l[n - 1], esc(C.next)); covers(here); }).catch(() => {});
   document.getElementById('share').addEventListener('click', async e => {
-    const url = location.origin + location.pathname, b = e.currentTarget;
+    const url = location.origin + location.pathname, b = e.currentTarget; tally({ a: 'act', k: 'share', p: a.id });
     if (navigator.share) { try { await navigator.share({ title: `${a.title} | شَذرات المِحبرة`, url }); } catch {} return; }
     try { await navigator.clipboard.writeText(url); b.textContent = 'نُسخ الرابط، شاركه مع من تحب'; } catch { b.textContent = 'لم يُنسخ الرابط'; }
   });
@@ -152,15 +152,45 @@ function letter() {
   });
   return true;
 }
-// عدّاد الزيارات: رقم فقط، بدون اسم ولا جهاز ولا أي شي عن القارئ
-let from = new URLSearchParams(location.search).get('from') === 'mail';
-function visit(p) {
-  const was = from; from = false; if (was) history.replaceState(null, '', location.pathname + location.hash);
-  if (!window.MAIL || PV) return;
-  let first = false; const day = new Date(Date.now() + 108e5).toISOString().slice(0, 10);
-  try { if (localStorage.getItem('shadharat:writer')) return; first = localStorage.getItem('shadharat:day') !== day; if (first) localStorage.setItem('shadharat:day', day); } catch {}
-  fetch(window.MAIL, { method: 'POST', keepalive: true, body: JSON.stringify({ a: 'hit', p, first, mail: was }) }).catch(() => {});
+// عدّاد الزيارات: مجاميع فقط. ما نرسل اسم ولا رقم جهاز ولا أي شي يدل على القارئ
+const Q = new URLSearchParams(location.search).get('from');
+const SRC = { mail: 0, insta: /(^|\.)instagram\.com$/, wa: /(^|\.)(whatsapp\.com|wa\.me)$/, kitabh: /(^|\.)kitabh\.com$/, substack: /(^|\.)substack\.com$/, x: /(^|\.)(t\.co|x\.com|twitter\.com)$/, search: /(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.com)$/ };
+const ZONES = { Riyadh: 'SA', Dubai: 'AE', Kuwait: 'KW', Qatar: 'QA', Bahrain: 'BH', Muscat: 'OM', Aden: 'YE', Baghdad: 'IQ', Amman: 'JO', Beirut: 'LB', Damascus: 'SY', Gaza: 'PS', Hebron: 'PS', Cairo: 'EG', Khartoum: 'SD', Tripoli: 'LY', Tunis: 'TN', Algiers: 'DZ', Casablanca: 'MA', Nouakchott: 'MR', Istanbul: 'TR', London: 'GB' };
+function source() {
+  if (Object.hasOwn(SRC, Q || '')) return Q;
+  if (/Instagram/.test(navigator.userAgent)) return 'insta';
+  let h = ''; try { h = new URL(document.referrer).hostname; } catch {}
+  return !h || h === location.hostname ? 'direct' : Object.keys(SRC).find(k => SRC[k] && SRC[k].test(h)) || 'other';
 }
+const device = () => /iPad|Tablet/.test(navigator.userAgent) || (/Android/.test(navigator.userAgent) && !/Mobile/.test(navigator.userAgent)) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1 && innerWidth > 700) ? 'tablet' : /Mobi|Android|iPhone/.test(navigator.userAgent) ? 'phone' : 'desktop';
+const place = () => { let z = ''; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {} return ZONES[z.split('/').pop()] || (/^Europe/.test(z) ? 'EU' : /^America/.test(z) ? 'AM' : 'ZZ'); };
+const counting = () => { if (!window.MAIL || PV) return false; try { return !localStorage.getItem('shadharat:writer'); } catch { return true; } };
+const tally = d => { if (counting()) fetch(window.MAIL, { method: 'POST', keepalive: true, body: JSON.stringify(d) }).catch(() => {}); };
+let from = Q === 'mail', entered = false, reading = null, lastMove = 0;
+function visit(p, a) {
+  leavePage();
+  const was = from, src = source(), inn = !entered; from = false; entered = true;
+  if (Q && inn) history.replaceState(null, '', location.pathname + location.hash);
+  if (!counting()) return;
+  let first = false, neu = false; const day = new Date(Date.now() + 108e5).toISOString().slice(0, 10);
+  try { const d = localStorage.getItem('shadharat:day'); first = d !== day; neu = !d; if (first) localStorage.setItem('shadharat:day', day); } catch {}
+  tally({ a: 'hit', p, first, mail: was, ...(inn && { in: true, src, dev: device(), cc: place(), neu }) });
+  reading = { p, s: 0, all: 0, n: 0, end: false, need: a ? Math.max(10, readCount(a.html) * 15) : 1e9 }; lastMove = Date.now();
+}
+// مدة القراءة: تنحسب والصفحة قدّام القارئ وهو يتحرك فيها، وتوقف بعد دقيقة ونص سكون
+for (const ev of ['scroll', 'pointermove', 'pointerdown', 'keydown', 'touchmove']) addEventListener(ev, () => { lastMove = Date.now(); }, { passive: true });
+setInterval(() => {
+  if (!reading || document.hidden || Date.now() - lastMove > 90000) return; reading.s += 5; reading.all += 5;
+  const b = el.querySelector('.after')?.getBoundingClientRect(); if (b && b.top < innerHeight) reading.end = true;
+}, 5000);
+function leavePage(hold) {
+  const r = reading; if (!r) return; if (!hold) reading = null;
+  if (r.s < 5 || r.n > 5) return;
+  const f = r.end && !r.f && r.all >= r.need; if (f) r.f = true; // كمّله: وصل آخره وأخذ وقت معقول، مو سحبة سريعة
+  tally({ a: 'end', p: r.p, s: Math.min(1800, r.s), n: !r.n, f }); r.s = 0; r.n++;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) leavePage(true); }); addEventListener('pagehide', () => leavePage(true));
+document.addEventListener('click', e => { const k = e.target.closest('a[data-k]')?.dataset.k; if (NET.includes(k)) tally({ a: 'act', k }); else if (k === 'joinGo') tally({ a: 'act', k: 'join' }); });
 const ABOUT = 'about';
 function about() {
   $('front').hidden = true;
@@ -177,7 +207,7 @@ async function show(top) {
     const more = load(); more.catch(() => {});
     const a = id ? await one('archive', id) : await more && 0;
     if (me !== turn) return;
-    if (!id || (a && !a.gone && TYPES.includes(a.type))) visit(id);
+    if (!id || (a && !a.gone && TYPES.includes(a.type))) visit(id, a);
     if (!id) shelf(); else if (a && !a.gone && TYPES.includes(a.type)) article(a); else el.innerHTML = `<p>لم نجد هذا العدد، ربما تغيّر رابطه أو لم يعد منشورًا.</p><p><a class="btn" href="/blog">${esc(C.allBtn)}</a></p>`;
     document.title = id && a ? `${a.title} | ${C.name}` : C.name;
     if (top) scrollTo(0, 0);
@@ -218,7 +248,7 @@ document.getElementById('askForm').addEventListener('submit', async e => {
     for (let k = 0; k < 8 && !r?.ok; k++) { const id = `${day}-${(first + k * 37) % 100}`; r = await fetch(ROOT + ':commit' + KEY, { method: 'POST', body: JSON.stringify({ writes: [{ update: { name: `projects/${FIREBASE.projectId}/databases/(default)/documents/suggest/${id}`, fields: { text: { stringValue: text }, name: { stringValue: n.value.trim().slice(0, 60) } } }, updateTransforms: [{ fieldPath: 'sent', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) }); if (![200, 403, 409].includes(r.status)) break; }
     if (!r.ok) throw r.status;
     try { localStorage.setItem('shadharat:asked', Date.now()); } catch {}
-    t.value = ''; say.textContent = 'وصل اقتراحك، شكرًا لك..';
+    tally({ a: 'act', k: 'ask' }); t.value = ''; say.textContent = 'وصل اقتراحك، شكرًا لك..';
   } catch { say.textContent = 'لم يصل اقتراحك. تأكد من اتصالك وجرّب بعد قليل، وكلامك باقٍ مكانه.'; }
   b.disabled = false;
 });

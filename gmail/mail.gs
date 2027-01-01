@@ -25,6 +25,8 @@ function doPost(e) {
     if (q.a === 'ok') return reply(confirm(q));
     if (q.a === 'no') return reply(leave(q));
     if (q.a === 'hit') return reply(hit(q));
+    if (q.a === 'end') return reply(ended(q));
+    if (q.a === 'act') return reply(acted(q));
     const me = writer(q.token);
     if (!me) return reply({ err: 'who' });
     if (q.a === 'status') return reply(status());
@@ -84,7 +86,7 @@ function join(q) {
     if (n >= DAILY || (!old && all.length >= MOST)) return { err: 'full' };
     props().setProperty('joins', JSON.stringify({ day: day, n: n + 1 }));
     const r = { key: old ? old.key : newKey(), email: email, state: ON, since: now, last: '', name: name || (old ? old.name : '') };
-    put(r); return { fresh: r };
+    put(r); month(m => { up(m, 'join'); m.subs = on(); }); return { fresh: r };
   });
   if (out && out.err) return out;
   if (out) welcome(out.fresh);
@@ -122,27 +124,66 @@ function note(to, m, go, no, name) {
   const fill = t => named(t, name).split('{{go}}').join(go).split('{{no}}').join(no);
   MailApp.sendEmail({ to: to, name: sender(m), subject: named(m.subject, name), body: fill(m.text), htmlBody: fill(m.html) });
 }
-const leave = q => locked(() => { const r = byKey(q.key); if (r) { drop(r); if (r.state === ON) props().setProperty('gone', String(+(props().getProperty('gone') || 0) + 1)); } return { ok: true }; }); // ينحذف إيميله بالكامل
+const leave = q => locked(() => { const r = byKey(q.key); if (r) { drop(r); if (r.state === ON) { props().setProperty('gone', String(+(props().getProperty('gone') || 0) + 1)); month(m => { up(m, 'gone'); m.subs = on(); }); } } return { ok: true }; }); // ينحذف إيميله بالكامل
 
 // ---------- الإحصائيات: أرقام فقط ----------
 const ID = /^[\w-]{1,60}$/, get = (k, d) => JSON.parse(props().getProperty(k) || d), set = (k, v) => props().setProperty(k, JSON.stringify(v));
+// أرقام الشهر الهجري: r:1448-07 للمدونة والمشتركين، و g:1448-07 للأعداد. كلها مجاميع، بدون أي شي يدل على قارئ
+// أطوال أشهر أم القرى من ١٤٤٨ إلى ١٤٧٧، كل سنة رقم: البت ١ يعني شهر ٣٠ يوم
+const MOONS = [2778,1748,1701,2855,2637,1197,1389,2906,1876,3913,3730,3366,2646,854,1717,2986,2962,2853,1675,2715,1370,2778,1460,3497,2898,2714,1334,630,1397,2802], MOON0 = Date.UTC(2026, 5, 16);
+const today = () => Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd');
+function hijri(day) {
+  let n = Math.round((Date.parse(day + 'T00:00:00Z') - MOON0) / 86400000);
+  for (let y = 0; y < MOONS.length; y++) for (let m = 0; m < 12; m++) { const len = MOONS[y] >> m & 1 ? 30 : 29; if (n < len) return (1448 + y) + '-' + ('0' + (m + 1)).slice(-2); n -= len; }
+  return '1478-01';
+}
+const up = (o, k, n) => { o[k] = (o[k] || 0) + (n || 1); };
+const on = () => rows().filter(r => r.state === ON).length;
+// العدّ ما يوقف الاشتراك ولا الإرسال لو تعطّل
+function month(f) { try { const k = 'r:' + hijri(today()), m = get(k, '{}'); f(m); set(k, m); } catch (x) { console.error(x); } }
+function issue(p, f) { try { const k = 'g:' + hijri(today()), g = get(k, '{}'), ids = Object.keys(g), had = ids.indexOf(p) >= 0; if (p.slice(0, 2) === '__') return; if (!had && ids.length >= 120) delete g[ids.sort((a, b) => g[a][0] - g[b][0])[0]]; const v = had ? g[p] : [0, 0, 0, 0, 0, 0]; f(v); g[p] = v; set(k, g); } catch (x) { console.error(x); } } // [قراءات، من البريد، ثواني، كم قراءة انقاست، كمّلوه، مشاركات]
+const SRC = ['mail', 'insta', 'wa', 'kitabh', 'substack', 'x', 'search', 'direct', 'other'], DEV = ['phone', 'tablet', 'desktop'], ACTS = ['share', 'join', 'ask', 'find', 'kitabh', 'substack', 'instagram', 'whatsapp'];
+// سقف يومي لباقي الأرقام، عشان ما أحد يستنزف الأداة
+function room() { const d = today(), c = get('acts', '{}'), n = c.day === d ? c.n : 0; if (n >= 5000) return false; set('acts', { day: d, n: n + 1 }); return true; }
+// مدة القراءة بعد ما يطلع القارئ من الصفحة: ثواني، وهل وصل لآخر العدد
+function ended(q) {
+  const p = q.p === '' ? '' : String(q.p || '-'), s = Math.round(+q.s); if ((p && !ID.test(p)) || !(s >= 1 && s <= 1800)) return { err: 'what' };
+  return locked(() => {
+    if (!room()) return { ok: true };
+    month(m => { up(m, 'sec', s); if (q.n === true) up(m, 'timed'); if (q.f === true) up(m, 'done'); });
+    if (p) issue(p, v => { v[2] += s; if (q.n === true) v[3]++; if (q.f === true) v[4]++; });
+    return { ok: true };
+  });
+}
+function acted(q) {
+  if (ACTS.indexOf(q.k) < 0) return { err: 'what' };
+  return locked(() => { if (room()) { month(m => { m.act = m.act || {}; up(m.act, q.k); }); if (q.k === 'share' && ID.test(q.p || '')) issue(q.p, v => { v[5]++; }); } return { ok: true }; });
+}
 function hit(q) {
   const p = q.p === '' ? '' : String(q.p || '-'); if (p && !ID.test(p)) return { err: 'what' };
   return locked(() => {
     const d = Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd'), k = 'd:' + d.slice(0, 7), m = get(k, '{}'), t = m[d.slice(8)] || [0, 0, 0];
     if (t[0] >= 3000) return { ok: true }; // سقف يومي، عشان ما أحد يستنزف الأداة
     m[d.slice(8)] = [t[0] + 1, t[1] + (q.first ? 1 : 0), t[2] + (q.mail ? 1 : 0)]; set(k, m);
-    if (p) { const v = props().getProperty('v:' + p); if (v || props().getKeys().filter(x => x.slice(0, 2) === 'v:').length < 300) { const n = JSON.parse(v || '[0,0]'); set('v:' + p, [n[0] + 1, n[1] + (q.mail ? 1 : 0)]); } }
+    if (p) { const v = props().getProperty('v:' + p); if (v || props().getKeys().filter(x => x.slice(0, 2) === 'v:').length < 300) { const n = JSON.parse(v || '[0,0]'); set('v:' + p, [n[0] + 1, n[1] + (q.mail ? 1 : 0)]); } issue(p, v => { v[0]++; if (q.mail) v[1]++; }); }
+    month(m => {
+      const h = +Utilities.formatDate(new Date(), 'Asia/Riyadh', 'H') || 0; m.hr = m.hr || Array(24).fill(0); m.hr[h]++;
+      if (q.in !== true) return; // الباقي مرة لكل دخول، مو لكل صفحة
+      m.src = m.src || {}; up(m.src, SRC.indexOf(q.src) < 0 ? 'other' : q.src);
+      m.dev = m.dev || {}; up(m.dev, DEV.indexOf(q.dev) < 0 ? 'desktop' : q.dev);
+      m.cc = m.cc || {}; const c = /^[A-Z]{2}$/.test(q.cc || '') ? q.cc : 'ZZ'; up(m.cc, m.cc[c] || Object.keys(m.cc).length < 40 ? c : 'ZZ');
+      up(m, 'in'); if (q.neu === true) up(m, 'neu');
+    });
     return { ok: true };
   });
 }
 function opened(id) {
   if (!ID.test(id)) return;
-  locked(() => { const j = job(); if ((j && j.id === id) || sentIds().some(x => x.id === id)) props().setProperty('o:' + id, String(+(props().getProperty('o:' + id) || 0) + 1)); });
+  locked(() => { const j = job(); if ((j && j.id === id) || sentIds().some(x => x.id === id)) { props().setProperty('o:' + id, String(+(props().getProperty('o:' + id) || 0) + 1)); month(m => up(m, 'open')); } });
 }
 function stats() {
   const all = props().getProperties(), part = (p, f) => Object.fromEntries(Object.keys(all).filter(k => k.slice(0, 2) === p).map(k => [k.slice(2), f(all[k])])), r = rows();
-  return { ok: true, days: part('d:', JSON.parse), pages: part('v:', JSON.parse), opens: part('o:', Number), sent: sentIds(), gone: +(all.gone || 0), wait: r.filter(x => x.state === WAIT).length, people: r.filter(x => x.state === ON).map(x => [x.email, x.since, x.name]) };
+  return { ok: true, now: hijri(today()), months: part('r:', JSON.parse), reads: part('g:', JSON.parse), days: part('d:', JSON.parse), pages: part('v:', JSON.parse), opens: part('o:', Number), sent: sentIds(), gone: +(all.gone || 0), wait: r.filter(x => x.state === WAIT).length, people: r.filter(x => x.state === ON).map(x => [x.email, x.since, x.name]) };
 }
 // مشتركون تضيفهم الكاتبتان من كتابة وسبستاك. ما ينرسل لهم ترحيب إلا إذا اختارته الكاتبة، وللجدد فقط
 const MAIL_OK = /^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
@@ -160,6 +201,7 @@ function add(q) {
     });
     if (q.hello && n > left) return { err: 'many', left: Math.max(0, left) }; // ما نضيف أحد قبل ما نتأكد إن الترحيب يكفيهم كلهم
     if (n || names) props().setProperties(out);
+    if (n) month(m => { up(m, 'add', n); m.subs = on(); });
     return { ok: true, n: n, names: names, old: old, bad: bad, full: full };
   });
   if (out.ok && q.hello) { out.hi = 0; fresh.forEach(r => { try { greet(r, q.hello); out.hi++; } catch (x) { console.error(x); } }); }
@@ -170,7 +212,7 @@ function rename(q) {
   const name = nameOf(q.name); if (q.name && !name) return { err: 'name' };
   return locked(() => { const r = rows().find(x => x.email === String(q.email || '')); if (!r) return { err: 'old' }; r.name = name; put(r); return { ok: true, name: name }; });
 }
-const del = q => locked(() => { const r = rows().find(x => x.email === String(q.email || '')); if (r) drop(r); return { ok: true }; });
+const del = q => locked(() => { const r = rows().find(x => x.email === String(q.email || '')); if (r) { drop(r); if (r.state === ON) month(m => { up(m, 'del'); m.subs = on(); }); } return { ok: true }; });
 
 // ---------- الإرسال ----------
 const job = () => JSON.parse(props().getProperty('job') || 'null');
@@ -264,7 +306,7 @@ function deliver(start) {
   }
   locked(() => {
     set('sent', [{ id: j.id, bad: j.bad || 0, to: rows().filter(r => r.last === j.id).length - (j.bad || 0), at: Date.now() }].concat(sentIds()).slice(0, 110));
-    props().deleteProperty('job'); wipe();
+    props().deleteProperty('job'); wipe(); month(m => { up(m, 'sent'); up(m, 'to', sentIds()[0].to); m.subs = on(); });
   });
   return true;
 }

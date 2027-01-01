@@ -18,6 +18,15 @@ function hijriIso(y, m, d) {
 }
 // للبحث: بدون تشكيل ولا فروق همزات
 const bare = t => (t || '').replace(/<[^>]+>/g, ' ').replace(/[\u064b-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+// كلمات تتبدّل بنفسها: {الاسم} يتعبّى لكل قارئ في البريد، والباقي من العدد نفسه
+const WORDS = [['الاسم', 'اسم القارئ'], ['العنوان', 'عنوان العدد'], ['الكاتبة', 'اسم الكاتبة'], ['التاريخ', 'تاريخ العدد'], ['القراءة', 'مدة القراءة']];
+const readTime = h => { const n = Math.max(1, Math.round(richPlain(richClean(h || '')).split(/\s+/).filter(Boolean).length / 180)); return n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتان' : `${n.toLocaleString('ar-EG')} ${n < 11 ? 'دقائق' : 'دقيقة'}`; };
+const fillWords = (t, a, name, safe = x => x) => (t || '').replace(/\{\s*(الاسم|العنوان|الكاتبة|التاريخ|القراءة)\s*\}/g, (_, k) => safe(k === 'الاسم' ? name : k === 'العنوان' ? a.title || '' : k === 'الكاتبة' ? a.pen || '' : k === 'التاريخ' ? hijri(a.date) : readTime(a.html)));
+// الاسم الأول بالعربية، أو فاضي. «عبد الله» و«أم كلثوم» يبقون كلمتين
+function arName(t) {
+  const w = (t || '').replace(/\u0640/g, '').trim().split(/\s+/), n = /^(عبد|أبو|ابو|أم|ام|أمة|بنت)$/.test(w[0]) && w[1] ? w[0] + ' ' + w[1] : w[0];
+  return n.length <= 24 && n.split(' ').every(x => /^[\u0621-\u063a\u0641-\u0652]{2,}$/.test(x)) ? n : '';
+}
 const richEsc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 const hexCtx = document.createElement('canvas').getContext('2d');
@@ -151,6 +160,7 @@ const richBar = () => `<div class="fmt" role="toolbar" aria-label="تنسيق ا
   ${RM('link', 'رابط (Ctrl+K)', ico('M8.500 11.500a3.500 3.500 0 0 0 5 0l3-3a3.500 3.500 0 0 0-5-5l-1 1M11.500 8.500a3.500 3.500 0 0 0-5 0l-3 3a3.500 3.500 0 0 0 5 5l1-1'), '<label>الكلمة<input data-lktext placeholder="النص اللي يظهر" autocomplete="off"></label><label>الرابط<input data-lkurl dir="ltr" inputmode="url" placeholder="https://" autocomplete="off"></label><button type="button" class="main" data-lk="set">حفظ الرابط</button><button type="button" data-lk="open">افتحي الرابط</button><button type="button" data-lk="cut">إزالة الرابط</button>')}
   ${RB('undo', 'تراجع', ico('M13 5l4 4l-4 4M17 9H8a4 4 0 0 0 0 8h2'))}${RB('redo', 'إعادة', ico('M7 5L3 9l4 4M3 9h9a4 4 0 0 1 0 8h-2'))}
   ${RM('more', 'المزيد', '⋯', [['strikeThrough', 'مشطوب'], ['insertUnorderedList', 'قائمة نقطية'], ['insertOrderedList', 'قائمة مرقّمة'], ['justifyRight', 'محاذاة لليمين'], ['justifyCenter', 'توسيط'], ['justifyLeft', 'محاذاة لليسار'], ['justifyFull', 'ضبط الطرفين'], ['indent', 'زيادة الإزاحة'], ['outdent', 'تقليل الإزاحة'], ['superscript', 'نص مرتفع'], ['subscript', 'نص منخفض'], ['removeFormat', 'مسح التنسيق']].map(([c, n]) => RB(c, n, n)).join(''))}
+  ${RM('words', 'كلمات تتبدّل بنفسها', 'الدوال ▾', WORDS.map(([w, n]) => RB(`insertText:{${w}}`, n, n)).join(''))}
   ${RM('mujam', 'بحث في المعجم', 'معجم', '<label>الكلمة<input data-word placeholder="اكتبي كلمة" autocomplete="off"></label><button type="button" class="main" data-look="siwar">معاجم سِوار</button><button type="button" data-look="almaany">معجم المعاني</button>')}<button type="button" data-spell title="تدقيق إملائي">إملاء</button>
 </div>`;
 

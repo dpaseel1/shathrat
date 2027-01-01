@@ -329,7 +329,7 @@ function items() {
 function dataOf(it) {
   if (it.kind === 'cover') return issue() || {};
   if (it.kind === 'mag') { const c = get('cards', it.id), old = get('cards', `${cur}~mag`); return { title: ownTitle(), date: ownDate(), photo: safeImg(c?.photo ?? old?.photo), pos: c?.pos ?? old?.pos }; }
-  if (it.kind === 'essay') { const s = get('sheets', it.id); return { ...s, paras: s?.html ? richParas(s.html) : null, topic: s?.title || issue()?.topic, pen: penOf(s?.by) }; }
+  if (it.kind === 'essay') { const s = get('sheets', it.id); return { ...s, text: wordsOff(s?.text, s), paras: s?.html ? richParas(wordsOff(s.html, s, esc)) : null, topic: s?.title || issue()?.topic, pen: penOf(s?.by) }; }
   return get('cards', it.id) || {};
 }
 const filled = it => { const d = dataOf(it); return it.kind === 'cover' ? !!(opener(d) || d.topic) : it.kind === 'essay' ? !!d.text : it.kind === 'mag' ? !!d.title?.trim() : KINDS[it.kind].fields.some(([k]) => k !== 'pen' && k !== 'intro' && d[k]?.trim()); };
@@ -411,8 +411,8 @@ const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kin
 function article() { // عدد الكاتبة نفسها، ببدايته وتنسيقه
   const i = issue(), o = opener(i), s = get('sheets', mine());
   return {
-    html: `<div dir="rtl">${o ? `<blockquote dir="rtl"><p>${esc(o).replace(/\n/g, '<br>')}</p>${i.poet ? `<p>${esc(i.poet)}</p>` : ''}</blockquote>` : ''}${richClean(htmlOf(s), { out: true })}</div>`,
-    text: [[o, o && i.poet].filter(Boolean).join('\n'), plain(s?.text)].filter(Boolean).join('\n\n'),
+    html: `<div dir="rtl">${o ? `<blockquote dir="rtl"><p>${esc(o).replace(/\n/g, '<br>')}</p>${i.poet ? `<p>${esc(i.poet)}</p>` : ''}</blockquote>` : ''}${richClean(wordsOff(htmlOf(s), s, esc), { out: true })}</div>`,
+    text: [[o, o && i.poet].filter(Boolean).join('\n'), plain(wordsOff(s?.text, s))].filter(Boolean).join('\n\n'),
   };
 }
 // الفقرات للواتس والانستغرام فقط. المقال للمدونات: مدونتنا وكتابة وسبستاك
@@ -513,7 +513,7 @@ async function mailOpen(id, trial) {
 async function mailDo(a) {
   if (mailTrial && a !== 'test') return;
   $('#postGo').querySelectorAll('button').forEach(b => { b.disabled = true; }); mailSay('نرسل…');
-  let r; try { r = await mail.call(a, mailMsg); } catch { r = { err: 'net' }; }
+  let r; try { r = await mail.call(a, a === 'test' ? { ...mailMsg, name: myName() } : mailMsg); } catch { r = { err: 'net' }; }
   if (a === 'send') await mailStatus(true);
   mailGo();
   mailSay(r.ok ? a === 'test' ? 'وصلتك نسخة تجربة على إيميلك. لو ما لقيتيها، شوفي البريد غير المرغوب.' : 'بدأ الإرسال. يكمل بنفسه حتى لو سكّرتي الموقع.' : MAILERR[r.err] || (a === 'test' && r.err === 'net' ? 'انقطع الاتصال وما تأكدنا. شوفي بريدك بعد دقيقة قبل ما تعيدين.' : a === 'send' ? 'ما تأكدنا إن الإرسال بدأ. حدّثي الصفحة قبل ما تعيدين.' : 'ما انرسلت. تأكدي من الإنترنت وجرّبي مرة ثانية.'));
@@ -560,34 +560,45 @@ function peopleView() {
   if (!mail) return wrap('<p>المشتركون يظهرون في الموقع المنشور.</p>');
   if (!m) return wrap('<p>نجمع الأرقام…</p>');
   if (m.err) return wrap('<p>ما قدرنا نوصل للمشتركين الآن.</p><p><button data-act="statFresh">جرّبي مرة ثانية</button></p>');
-  const name = id => get('archive', id)?.title || 'عدد محذوف', q = statFind.trim().toLowerCase(), who = m.people.filter(p => !q || p[0].includes(q)).sort((a, b) => b[1] - a[1]);
+  const name = id => get('archive', id)?.title || 'عدد محذوف', q = statFind.trim().toLowerCase(), who = m.people.filter(p => !q || p[0].includes(q) || bare(p[2]).includes(bare(q))).sort((a, b) => b[1] - a[1]);
   return wrap(`<dl class="nums">${[['المشتركون', m.people.length], ['ألغوا الاشتراك', m.gone]].map(([n, v]) => `<div><dt>${n}</dt><dd>${ar(v)}</dd></div>`).join('')}</dl>
   ${window.MAIL_OPEN ? '' : '<p class="tag">الاشتراك من المدونة مقفل لين تعتمدان فتحه.</p>'}
-  <section><h3>القائمة</h3><p class="tag">${m.people.length ? people(m.people.length) : 'ما عندكم مشتركين بعد'}. القائمة لكما فقط.</p>
-    ${m.people.length > 6 ? '<input id="statFind" type="search" data-loose placeholder="ابحثي عن إيميل" aria-label="بحث في المشتركين" autocomplete="off">' : ''}
-    ${who.length ? `<ul class="who">${who.slice(0, 200).map(p => `<li><span dir="ltr">${esc(p[0])}</span><small>${esc(nice(new Date(p[1] + 108e5).toISOString().slice(0, 10)))}</small><button class="quiet" data-act="statDel" data-id="${esc(p[0])}">${statNew?.del === p[0] ? 'متأكدة؟ احذفيه' : 'حذف'}</button></li>`).join('')}</ul>` : ''}
-    <details class="margin" ${statNew?.list ? 'open' : ''}><summary>إضافة مشتركين</summary><p>اختاري الملف اللي نزّلتيه منهم، أو الصقي الإيميلات.</p>
-      ${statNew?.list ? `<p role="status">لقينا ${ar(statNew.list.length)} إيميل${statNew.name ? ` في ${esc(statNew.name)}` : ''}.</p><label class="check"><input type="checkbox" id="statHello" data-loose ${statNew.hello ? 'checked' : ''}> أرسلي لهم الرسالة الترحيبية</label><p class="tag">${statNew.hello ? 'توصل للجدد فقط، أول ما تضيفينهم.' : 'ينضافون بدون ما يوصلهم شي.'}</p><div class="row"><button class="main" data-act="statAdd">${statNew.hello ? 'أضيفيهم وأرسلي الترحيبية' : 'أضيفيهم للمشتركين'}</button><button class="quiet" data-act="statNo">إلغاء</button></div>`
-      : '<div class="newidea"><label>ملف Excel أو CSV<input id="statFile" type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain"></label><textarea id="statText" data-loose rows="4" dir="ltr" aria-label="إيميلات المشتركين"></textarea><button data-act="statRead">اقري الإيميلات</button></div>'}</details></section>
+  <section><h3>القائمة</h3><p class="tag">${m.people.length ? people(m.people.length) : 'ما عندكم مشتركين بعد'}. القائمة لكما فقط.${m.people.some(p => !p[2]) ? ` ${ar(m.people.filter(p => !p[2]).length)} بدون اسم، ويطلع لهم «${esc(noName)}» مكانه.` : ''}</p>
+    ${m.people.length > 6 ? '<input id="statFind" type="search" data-loose placeholder="ابحثي عن إيميل أو اسم" aria-label="بحث في المشتركين" autocomplete="off">' : ''}
+    ${who.length ? `<ul class="who">${who.slice(0, 200).map(p => `<li><input class="nm" id="nm-${esc(p[0])}" data-who="${esc(p[0])}" value="${esc(p[2] || '')}" placeholder="الاسم" aria-label="اسم ${esc(p[0])}" maxlength="40" autocomplete="off"><span dir="ltr">${esc(p[0])}</span><small>${esc(nice(new Date(p[1] + 108e5).toISOString().slice(0, 10)))}</small><button class="quiet" data-act="statDel" data-id="${esc(p[0])}">${statNew?.del === p[0] ? 'متأكدة؟ احذفيه' : 'حذف'}</button></li>`).join('')}</ul>` : ''}
+    <details class="margin" ${statNew?.list ? 'open' : ''}><summary>إضافة مشتركين</summary><p>اختاري الملف اللي نزّلتيه منهم، أو الصقي الإيميلات. ولو مع كل إيميل اسمه في نفس السطر، ينحفظ معه.</p>
+      ${statNew?.list ? `<p role="status">لقينا ${ar(statNew.list.length)} إيميل${statNew.name ? ` في ${esc(statNew.name)}` : ''}، ${statNew.list.some(x => x[1]) ? `${ar(statNew.list.filter(x => x[1]).length)} معهم أسماء بالعربية` : 'بدون أسماء بالعربية'}.</p><label class="check"><input type="checkbox" id="statHello" data-loose ${statNew.hello ? 'checked' : ''}> أرسلي لهم الرسالة الترحيبية</label><p class="tag">${statNew.hello ? 'توصل للجدد فقط، أول ما تضيفينهم.' : 'ينضافون بدون ما يوصلهم شي.'}</p><div class="row"><button class="main" data-act="statAdd">${statNew.hello ? 'أضيفيهم وأرسلي الترحيبية' : 'أضيفيهم للمشتركين'}</button><button class="quiet" data-act="statNo">إلغاء</button></div>`
+      : '<div class="newidea"><label>ملف Excel أو CSV<input id="statFile" type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain"></label><textarea id="statText" data-loose rows="4" dir="auto" placeholder="نورة name@example.com" aria-label="إيميلات المشتركين"></textarea><button data-act="statRead">اقري الإيميلات</button></div>'}</details></section>
   <section><h3>أعداد النشرة</h3>${m.sent.length ? `<table><thead><tr><th scope="col">العدد</th><th scope="col">وصل إلى</th><th scope="col">مرّات الفتح</th></tr></thead><tbody>${m.sent.slice(0, 12).map(s => `<tr><th scope="row">${esc(name(s.id))}</th><td>${s.to == null ? '' : ar(s.to)}</td><td>${ar(m.opens[s.id] || 0)}</td></tr>`).join('')}</tbody></table><p class="tag">مرّات الفتح تقريبية، لأن آيفون وجيميل يفتحون بعض الرسائل تلقائيًا.</p>` : '<p>أول ما ترسلون عدد، يطلع هنا كم وصل وكم انفتح.</p>'}</section>`);
 }
 // كلام ملف Excel: الملف zip، وخلاياه في ورق العمل وقائمة النصوص المشتركة. ينقرأ في جهازك وما يروح لأي موقع
 async function xlsxText(file) {
   const b = new Uint8Array(await file.arrayBuffer()), v = new DataView(b.buffer), dec = new TextDecoder(); let e = b.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
   if (e < 0) throw 0;
-  let out = '';
+  let out = ''; const part = {};
   for (let n = v.getUint16(e + 10, true), p = v.getUint32(e + 16, true); n--;) {
     const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = dec.decode(b.subarray(p + 46, p + 46 + nl));
     p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
     if (!/^xl\/(sharedStrings|worksheets\/[^/]+)\.xml$/.test(name)) continue;
     const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = new Blob([b.subarray(from, from + size)]);
     const xml = how ? await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : await raw.text();
-    out += xml.replace(/<\/(?:\w+:)?(?:si|is|c|f|v)>/g, '\n').replace(/<[^>]*>/g, '') + '\n';
+    part[name] = xml;
   }
-  return out;
+  // كل صف سطر، وخلاياه بينها فاصل، عشان الاسم يبقى مع إيميله
+  const bits = (x, t) => [...x.matchAll(new RegExp(`<(?:\\w+:)?${t}(?=[\\s>])([^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${t}>)`, 'g'))], text = x => (x || '').replace(/<[^>]*>/g, ''), strings = bits(part['xl/sharedStrings.xml'] || '', 'si').map(m => text(m[2]));
+  for (const k in part) if (k !== 'xl/sharedStrings.xml') for (const r of bits(part[k], 'row')) out += bits(r[2] || '', 'c').map(c => { const t = text(bits(c[2] || '', 'v')[0]?.[2] ?? c[2]); return /t="s"/.test(c[1]) ? strings[+t] ?? '' : t; }).join('\t') + '\n';
+  return out || Object.values(part).map(x => x.replace(/<[^>]*>/g, '\n')).join('\n');
 }
+// يطلع الإيميلات، ومع كل إيميل اسمه إذا كان في عمود اسمه «الاسم»، أو لحاله معه في السطر
 function statRead(text, file) {
-  const list = [...new Set((text.match(/[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi) || []).map(e => e.toLowerCase()))];
+  const cells = l => l.split(/[\t,;،|]/).map(c => c.replace(/^[\s"']+|[\s"']+$/g, '')), lines = text.split(/\r?\n/), found = new Map();
+  const top = cells(lines.find(l => l.trim()) || ''), col = top.some(c => c.includes('@')) ? -1 : top.findIndex(c => /^(الاسم|الإسم|الاسم الأول|اسم المشترك|name|first[ _]?name|full[ _]?name)$/i.test(c));
+  for (const l of lines) {
+    const mails = l.match(/[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi) || [], rest = mails.length === 1 ? cells(l.replace(mails[0], '\t').replace(/[<>()]/g, ' ')).filter(Boolean) : [];
+    const name = mails.length !== 1 ? '' : arName(col >= 0 ? cells(l)[col] : rest.length === 1 ? rest[0] : '');
+    for (const m of mails) { const e = m.toLowerCase(); if (!found.get(e)) found.set(e, name); }
+  }
+  const list = [...found];
   if (!list.length) return toast('ما لقينا إيميلات في هذا النص');
   statNew = { list, name: file || '' }; draw(true);
 }
@@ -597,7 +608,14 @@ async function statSave() {
   let r; try { r = await mail.call('add', q); } catch { r = {}; }
   if (r.err === 'many') return toast(`باقي من حد جيميل لليوم ${ar(r.left)} رسالة، وما تكفيهم. ما انضاف أحد. أضيفيهم بدون ترحيبية، أو جرّبي بكرة.`);
   if (!r.ok) return toast('ما انضافوا. تأكدي من الإنترنت وجرّبي مرة ثانية.');
-  statNew = null; toast(`انضاف ${ar(r.n)}${r.old ? `، و${ar(r.old)} موجودين من قبل` : ''}${r.full ? `، و${ar(r.full)} زايدين عن الحد` : ''}${r.hi != null && r.n ? `. والترحيبية انرسلت إلى ${ar(r.hi)}` : ''}`); await statsLoad(true);
+  statNew = null; toast(`انضاف ${ar(r.n)}${r.old ? `، و${ar(r.old)} موجودين من قبل` : ''}${r.names ? `، وكمّلنا ${ar(r.names)} اسم` : ''}${r.full ? `، و${ar(r.full)} زايدين عن الحد` : ''}${r.hi != null && r.n ? `. والترحيبية انرسلت إلى ${ar(r.hi)}` : ''}`); await statsLoad(true);
+}
+async function whoName(i) {
+  const p = statS?.people?.find(x => x[0] === i.dataset.who), name = arName(i.value); if (!p) return;
+  if (i.value.trim() && !name) { i.value = p[2] || ''; return toast('الاسم بحروف عربية، مثل نورة'); }
+  i.value = name; if (name === (p[2] || '')) return;
+  let r; try { r = await mail.call('name', { email: p[0], name }); } catch { r = {}; }
+  if (r.ok) { p[2] = name; draw(true); toast(name ? `انحفظ الاسم: ${name}` : 'انشال الاسم'); } else { i.value = p[2] || ''; toast('ما انحفظ الاسم. جرّبي مرة ثانية.'); }
 }
 async function statDel(e) {
   if (statNew?.del !== e) { statNew = { del: e }; return; }
@@ -687,7 +705,10 @@ function lookFrame(more = {}) {
 }
 const blogged = () => all('archive').filter(a => a.pub && BLOGGED.has(a.type)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 const SAMPLE = { id: 'mithal', title: 'عنوان العدد', sub: 'هنا بيت العدد\nأو مقدمته', date: today(), html: '<p>هنا يطلع نص العدد، وهذا مثال لين ينتشر أول عدد في المدونة.</p><h2>عنوان داخل النص</h2><p>وكل ما غيّرتِ شي في الشكل، تشوفينه هنا.</p>' };
-const letterHtml = (m, night) => m.html.replace('cid:head', 'data:image/jpeg;base64,' + m.head).replaceAll(/\{\{(no|go)\}\}/g, '#').replace(NIGHT, night ? '@media all' : '@media not all') + `<style>:host{background:${night ? '#1f1f1f' : '#fff'}}</style>`; // لون برنامج البريد نفسه، لأن الرسالة بدون خلفية
+// في المعاينة والتجربة يطلع اسمك أنتِ مكان اسم القارئ
+const myName = () => arName(penOf(uid)), seeName = (t, f = x => x) => t.replace(/\{\{name\|([^{}|]*)\}\}/g, (_, d) => f(myName()) || d);
+let noName = 'صديقنا'; // بديل الاسم خارج البريد: في المدونة والنسخ والصور
+const letterHtml = (m, night) => seeName(m.html, esc).replace('cid:head', 'data:image/jpeg;base64,' + m.head).replaceAll(/\{\{(no|go)\}\}/g, '#').replace(NIGHT, night ? '@media all' : '@media not all') + `<style>:host{background:${night ? '#1f1f1f' : '#fff'}}</style>`; // لون برنامج البريد نفسه، لأن الرسالة بدون خلفية
 let letterBusy = null;
 async function letterDraw() {
   if (letterBusy?.isConnected) return; letterBusy = null; // ما نعيد الرسم وهي تكتب
@@ -696,7 +717,7 @@ async function letterDraw() {
   let m; try { m = note ? mailHello(d.v, true) : await mailBuild(await withBig(a), 'https://shathrat101.web.app', d.v, true); } catch { return; }
   if (n !== letterN || !box.isConnected || letterBusy?.isConnected) return;
   const root = box.shadowRoot || box.attachShadow({ mode: 'open' }); root.innerHTML = letterHtml(m, d.night) + '<style>[data-k]{cursor:pointer}[data-k]:hover,.typing{outline:2px dashed currentColor;outline-offset:3px}.typing{cursor:text}</style>';
-  const say = $('#letterSay'); if (say) say.textContent = `يطلع في البريد: ${m.subject}`; $('#letterTop').hidden = note;
+  const say = $('#letterSay'); if (say) say.textContent = `يطلع في البريد: ${seeName(m.subject)}`; $('#letterTop').hidden = note;
   if (!root.ready) { root.ready = true; root.addEventListener('click', e => {
     e.preventDefault(); if (letterBusy?.contains(e.target)) return; letterBusy?.stop?.();
     const d = D(), t = e.target, el = t.closest('[data-k]'), k = el?.dataset.k || (t.closest('.pp') ? 'page' : 'bg'), fd = lookItem(k), r = el?.getBoundingClientRect() || { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, g = main.querySelector('.glass').getBoundingClientRect();
@@ -733,7 +754,7 @@ const TIES = {
     ...Object.fromEntries(['kitabh', 'substack', 'instagram', 'whatsapp'].map(x => [x, [x + 'Url']])), ...Object.fromEntries(['Title', 'Head', 'Text', 'Sign'].map(x => ['about' + x, ['aboutOn']])), body: ['bodySize'], meta: ['mins'], page: ['@'] },
   letter: { headName: ['headOn', 'headPhoto', 'headTitle', 'headDate', 'headPen', 'headH', 'h1', 'h2', 'hInk', '#cover'], headOn: ['hSize', 'hBold', '#cover'], hi: ['#hi'], subOn: ['verse', '#sub'], bodyAll: ['bodyN', 'size', 'lead', 'hSize', 'hBold', 'verse', '#body'], btnText: ['btnOn', 'btnUrl', 'btnR', '#btn'],
     ...Object.fromEntries(['exTitle', 'exText', 'exLink'].map(x => [x, ['exUrl', '#extra']])), sign: ['#sign'], ...Object.fromEntries(['kitabh', 'substack', 'more'].map(x => [x, [x + 'Url']])), instagramOn: ['instagramUrl'], whatsappOn: ['whatsappUrl'],
-    helloTitle: ['helloOn', 'helloSubject', 'hSize', 'hBold'], helloText: ['helloOn', 'size', 'lead'], helloBtn: ['helloUrl', 'btnR'], page: ['width', 'round', 'bgOn', '@'], bg: ['bgOn', '@'], from: [], subject: [], pre: [] },
+    helloTitle: ['helloOn', 'helloSubject', 'noName', 'hSize', 'hBold'], helloText: ['helloOn', 'noName', 'size', 'lead'], helloBtn: ['helloUrl', 'btnR'], page: ['width', 'round', 'bgOn', '@'], bg: ['bgOn', '@'], from: [], subject: [], pre: [] },
 };
 const PAGEPARTS = { look: p => p === 'about' ? ['head', 'about', 'join', 'ask', 'foot'] : p ? ['head', 'issue', 'join', 'ask', 'foot'] : ['head', 'front', 'motto', 'shelf', 'join', 'ask', 'foot'], letter: p => p === 'hello' ? ['hello', 'links', 'foot'] : ['cover', 'text', 'btn', 'extra', 'links', 'foot'] };
 const lookItem = k => D().parts.flatMap(p => p[2]).find(x => x[0] === k), partOf = k => D().parts.find(p => p[2].some(x => x[0] === k));
@@ -743,13 +764,17 @@ const TOOLNAME = { title: 'عنوان العدد', front: 'الواجهة', cove
 let tool = null, lookScale = 1; // المفتوح الآن: المفتاح ومكانه
 function toolShut() { tool = null; const b = $('#tool'); if (b) b.hidden = true; }
 const toolRow = k => k[0] === '#' ? (o => { const i = o.indexOf(k.slice(1)); return `<div class="row"><span class="tag">مكانه</span><button type="button" data-act="lookUp" data-id="${k.slice(1)}" aria-label="ارفعيه" ${i ? '' : 'disabled'}>${ico('M10 16V4M5 9l5-5 5 5')}</button><button type="button" data-act="lookDown" data-id="${k.slice(1)}" aria-label="نزّليه" ${i < o.length - 1 ? '' : 'disabled'}>${ico('M10 4v12M5 11l5 5 5-5')}</button></div>`; })(D().v.order) : lookField(lookItem(k));
+// أزرار الدوال: تنضاف مكان المؤشر
+const wordBtns = one => `<div class="row words"><span class="tag">أضيفي</span>${WORDS.slice(0, one ? 1 : 5).map(([w, n]) => `<button type="button" data-act="putWord" data-id="${w}">${n}</button>`).join('')}</div>`;
+function putWord(w) { const a = document.activeElement; if (a?.dataset?.lk || letterBusy?.isConnected) document.execCommand('insertText', false, `{${w}}`); }
 function toolOpen(k, spot) {
   const b = $('#tool'), fd = lookItem(k), typed = fd && isWords(fd[2]) && !['find', 'headName'].includes(k); if (!b) return;
   const keys = [...new Set([...(fd && !typed ? [k] : []), ...tieOf(k).flatMap(x => x === '@' ? tones() : x)])], part = partOf(keys.find(x => lookItem(x)) || k);
-  if (!keys.length && !(part && part[3] && ['from', 'subject', 'pre'].includes(k))) return toolShut();
+  const chips = typed && tab() === 'letter' && !/^(from|no)$/.test(k) ? wordBtns(part[0] === 'hello') : '';
+  if (!keys.length && !chips && !(part && part[3] && ['from', 'subject', 'pre'].includes(k))) return toolShut();
   const inks = keys.filter(x => lookItem(x)?.[2] === 'color'), rest = keys.filter(x => !inks.includes(x)), note = k === 'page' || k === 'bg' ? '' : PARTNOTE[part?.[0]]?.() || (/^(subject|from|pre|btnText|headName)$/.test(k) || part?.[0] === 'extra' ? part[3] : '');
   tool = { k, spot, keys: keys.filter(x => x[0] !== '#').concat(typed ? k : []) };
-  b.innerHTML = `<div class="row between"><b>${TOOLNAME[k] || part?.[1] || ''}</b><button type="button" class="quiet" data-act="toolShut" aria-label="إغلاق">✕</button></div><div class="form">${note ? `<p class="tag">${note}</p>` : ''}${rest.map(toolRow).join('')}${inks.length ? `<div class="inks">${inks.map(toolRow).join('')}</div><p class="tag" id="lookInk" role="status"></p>` : ''}${tool.keys.length ? '<button type="button" class="quiet" data-act="toolBase">رجّعيه للأصل</button>' : ''}</div>`;
+  b.innerHTML = `<div class="row between"><b>${TOOLNAME[k] || part?.[1] || ''}</b><button type="button" class="quiet" data-act="toolShut" aria-label="إغلاق">✕</button></div><div class="form">${note ? `<p class="tag">${note}</p>` : ''}${chips}${rest.map(toolRow).join('')}${inks.length ? `<div class="inks">${inks.map(toolRow).join('')}</div><p class="tag" id="lookInk" role="status"></p>` : ''}${tool.keys.length ? '<button type="button" class="quiet" data-act="toolBase">رجّعيه للأصل</button>' : ''}</div>`;
   toolPlace(); lookIssues(); lookInk();
 }
 // اللي ما له مكان في المعاينة الآن: مخفي، أو فاضي، أو إعداد ما ينشاف
@@ -777,7 +802,7 @@ function lookDraw() {
   main.innerHTML = `<div class="look" data-desk="${tab()}"><div class="stage"><div class="lookbar"><select id="lookPage" aria-label="المعروض في المعاينة"></select><div class="row"><button data-act="lookPhone" aria-pressed="${d.phone}">جوال</button><button data-act="lookNight" aria-pressed="${d.night}">غامق</button><button data-act="toolRest">اللي ما يبان هنا</button>${letter ? '<button data-act="lookMe">جرّبيها على إيميلي</button>' : ''}</div>
     <div class="row end"><span role="status" id="lookSay" class="tag"></span><button class="quiet" data-act="lookUndo">تجاهلي</button><button class="main" data-act="lookSave">${d.go}</button></div></div>
     <p class="tag">${d.tip}</p>
-    ${letter ? `<div id="letterTop">${[['from', 'المرسل'], ['subject', 'العنوان'], ['pre', 'سطر المعاينة']].map(([k, n]) => `<label>${n}<input id="lk-${k}" data-lk="${k}" type="text" value="${esc(d.v[k])}" autocomplete="off"></label>`).join('')}<small id="letterSay"></small></div>` : ''}
+    ${letter ? `<div id="letterTop">${[['from', 'المرسل'], ['subject', 'العنوان'], ['pre', 'سطر المعاينة'], ['noName', 'بديل الاسم']].map(([k, n]) => `<label>${n}<input id="lk-${k}" data-lk="${k}" type="text" value="${esc(d.v[k])}" autocomplete="off"></label>`).join('')}${wordBtns()}<small id="letterSay"></small></div>` : ''}
     <div class="glass">${letter ? '<div class="paper"></div>' : '<iframe title="معاينة المدونة" src="/blog?preview"></iframe>'}<div id="tool" role="dialog" aria-label="تعديل" hidden></div></div></div></div>`;
   lookIssues(); lookBar(); lookFit(); new ResizeObserver(lookFit).observe(main.querySelector('.glass')); if (letter) letterDraw();
 }
@@ -831,13 +856,13 @@ async function lookBack() {
 const tried = r => toast(r.ok ? `وصلت إلى ${r.to}` : r.err === 'full' ? 'انتهى حد جيميل اليوم. جرّبي بكرة.' : 'انقطع الاتصال وما تأكدنا. شوفي بريدك قبل ما تعيدين.');
 async function lookNote() {
   if (!mail) return toast('الإرسال يشتغل من الموقع المنشور');
-  toast('نرسلها لك…'); let r; try { r = await mail.call('note', { m: mailHello(D().v) }); } catch { r = {}; } tried(r);
+  toast('نرسلها لك…'); let r; try { r = await mail.call('note', { m: mailHello(D().v), name: myName() }); } catch { r = {}; } tried(r);
 }
 async function lookMe() { // اللي في المعاينة، لإيميل الكاتبة فقط
   const d = D(); if (d.page === 'hello') return lookNote();
   const a = blogged().find(x => x.id === d.page) || blogged()[0]; if (!a) return toast('انشروا عدد في المدونة أول');
   if (!mail) return toast('الإرسال يشتغل من الموقع المنشور');
-  toast('نرسلها لك…'); let r; try { r = await mail.call('test', await mailBuild(await withBig(a), 'https://shathrat101.web.app', d.v)); } catch { r = {}; } tried(r);
+  toast('نرسلها لك…'); let r; try { r = await mail.call('test', { ...await mailBuild(await withBig(a), 'https://shathrat101.web.app', d.v), name: myName() }); } catch { r = {}; } tried(r);
 }
 addEventListener('message', e => {
   const fr = main.querySelector('.look iframe'); if (!fr || e.source !== fr.contentWindow || e.origin !== location.origin) return;
@@ -854,6 +879,7 @@ let arcOn = '', reading = '', arcType = '', arcFind = '';
 function openArchive() {
   if (arcOn || !db) return;
   arcOn = 'wait';
+  db.get('shots/mail').then(d => { noName = mailClean(JSON.parse(d?.json || '{}')).noName; }).catch(() => {});
   db.collection('archive').onSnapshot(s => {
     S.archive = new Map(s.docs.map(d => [d.id, d.data()]));
     if (!s.metadata.fromCache || s.docs.length) arcOn = 'on';
@@ -925,6 +951,8 @@ async function magThumb() {
   const { img } = await withPhoto({ photo: src }), k = document.createElement('canvas'); k.width = 480; k.height = 600;
   fillPhoto(k.getContext('2d'), img, 480, 600, c.pos ?? 50); return k.toDataURL('image/jpeg', .78);
 }
+// خارج البريد ما نعرف القارئ، فالدوال تتبدّل قبل ما ينتشر النص أو ينتسخ
+const wordsOff = (t, s, safe) => fillWords(t, { title: (s?.title || issue()?.topic || '').trim(), pen: penOf(s?.by), date: s?.by === uid ? ownDate() : issue()?.date, html: htmlOf(s) }, noName, safe);
 const ownPage = () => { const i = issue(), o = opener(i); return { type: 'issue', title: ownTitle(), sub: [o, o && i.poet].filter(Boolean).join('\n'), date: ownDate(), url: '', html: richClean(htmlOf(get('sheets', mine()))), thumb: '', pics: [], pen: penOf(uid), by: uid, pub: true, gone: false, at: Date.now() }; };
 // عدد الكاتبة يصير صفحة في المدونة باسمها. صور السوشل ميديا ما تنشر فيها
 async function toBlog() {
@@ -932,7 +960,8 @@ async function toBlog() {
   if (!ownTitle()) return toast('اكتبي عنوان عددك أول');
   if (!s?.done || !s.text) return toast('أنهي نصّك أول');
   sync('ننشر عددك…');
-  const id = ownId(), out = ownPage(), { photo, pos } = dataOf({ kind: 'mag', id: ownMag() }), was = get('archive', id)?.pics?.length;
+  const id = ownId(), out = ownPage(), raw = out.html, { photo, pos } = dataOf({ kind: 'mag', id: ownMag() }), was = get('archive', id)?.pics?.length;
+  out.html = wordsOff(raw, s, esc); if (out.html !== raw) out.mail = raw; // الرسالة تاخذ النص بدواله
   try {
     out.thumb = await magThumb(); out.pos = pos ?? 50;
     // صورة الرابط لما ينرسل في الواتس وغيره
@@ -1049,7 +1078,7 @@ const ACT = {
   statFresh: () => statsLoad(true), statRead: () => statRead($('#statText').value), statAdd: statSave, statNo: () => { statNew = null; }, statDel,
   lookUp: id => lookMove(id, -1), lookDown: id => lookMove(id, 1), lookSave, lookBack, lookMe,
   lookUndo() { D().v = null; ls.set(tab(), ''); lookOpen(); },
-  toolShut, toolRest, toolBase,
+  toolShut, toolRest, toolBase, putWord,
   lookPhone() { const d = D(); d.phone = !d.phone; main.querySelector('[data-act=lookPhone]').setAttribute('aria-pressed', d.phone); toolShut(); lookFit(); },
   lookNight() { const d = D(); d.night = !d.night; main.querySelector('[data-act=lookNight]').setAttribute('aria-pressed', d.night); lookFrame(); if (tool?.k === 'page' || tool?.k === 'bg') toolOpen(tool.k, tool.spot); },
   askDrop: id => drop('suggest', id, 'انحذف الاقتراح'),
@@ -1083,7 +1112,8 @@ document.addEventListener('click', async e => {
   else if (act) { b.disabled = ['packAll', 'saveAll', 'backup'].includes(act); try { await ACT[act](id); } finally { b.disabled = false; } draw(); lookBar(); }
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && tool) toolShut(); });
-document.addEventListener('focusin', e => { if (['lk-from', 'lk-subject', 'lk-pre'].includes(e.target.id)) toolShut(); });
+document.addEventListener('mousedown', e => { if (e.target.closest?.('[data-act=putWord]')) e.preventDefault(); }); // المؤشر يبقى مكانه
+document.addEventListener('focusin', e => { if (['lk-from', 'lk-subject', 'lk-pre', 'lk-noName'].includes(e.target.id)) toolShut(); });
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.dataset.form === 'past') return addPast();
@@ -1115,6 +1145,7 @@ document.addEventListener('input', e => {
 for (const ev of ['pointerover', 'focusin', 'click']) document.addEventListener(ev, e => { const b = e.target.closest?.('[data-tip]'); if (b) $('#statTip').textContent = b.dataset.tip; });
 document.addEventListener('change', e => {
   if (e.target.id === 'lookPage') { D().page = e.target.value; toolShut(); return lookFrame({ go: D().page }); }
+  if (e.target.dataset?.who) return whoName(e.target);
   if (e.target.id === 'statHello') { statNew.hello = e.target.checked; draw(true); return $('#statHello')?.focus(); }
   if (e.target.id === 'statFile') { const f = e.target.files[0]; if (f) f.size > 5e6 ? toast('الملف كبير. اختاري ملف الإيميلات فقط.') : /\.xls$/i.test(f.name) ? toast('هذا ملف Excel قديم. احفظيه بصيغة xlsx أو CSV.') : (/\.xlsx$/i.test(f.name) ? xlsxText(f) : f.text()).then(t => statRead(t, f.name)).catch(() => toast('ما قدرنا نقرأ الملف. جرّبي تحفظينه CSV.')); return; }
   const hj = e.target.closest?.('.hj');

@@ -30,7 +30,7 @@ function mailInk(c) {
 }
 const MAILFONT = "Hail,Amiri,'Traditional Arabic','Geeza Pro','Times New Roman',serif", NIGHT = '@media (prefers-color-scheme:dark)';
 function mailBody(a, m) {
-  const d = new DOMParser().parseFromString(richLinks(richClean((a.html || '').replace(/⟦\d+⟧/g, ''), { out: true })), 'text/html').body, inks = [];
+  const d = new DOMParser().parseFromString(richLinks(richClean(fillWords(a.mail || a.html, a, nameTag(m), richEsc).replace(/⟦\d+⟧/g, ''), { out: true })), 'text/html').body, inks = [];
   const css = (q, t) => d.querySelectorAll(q).forEach(e => { e.style.cssText += ';' + t; });
   d.querySelectorAll('span[style]').forEach(e => {
     if (e.style.backgroundColor) return e.classList.add('mk');
@@ -68,8 +68,12 @@ function mailLinks(m) {
   const pics = [['instagram', 'انستغرام'], ['whatsapp', 'واتساب']].filter(([k]) => m[k + 'On'] && m[k + 'Url']).map(([k, n]) => `<a data-k="${k}On" href="${richEsc(m[k + 'Url'])}" title="${n}" style="display:inline-block;padding:6px 9px;text-decoration:none;color:${m.d4}"><img src="https://shathrat101.web.app/${k}.png" width="26" height="26" alt="${n}" style="display:block;border:0"></a>`).join('');
   return (pics && `<span style="display:block;padding-bottom:4px">${pics}</span>`) + [...l, `<a data-k="no" href="{{no}}" style="color:${m.d4}">${richEsc(m.no)}</a>`].join(' · ');
 }
+// {{name|البديل}} تعبّيها أداة جيميل لكل قارئ لحاله
+const nameTag = m => `{{name|${m.noName.replace(/[{}|]/g, '').trim()}}}`;
+const mailWords = (m, f) => { m = { ...m }; for (const [k, , t] of MAIL_PARTS.flatMap(p => p[2])) if (isWords(t) && k !== 'noName') m[k] = f(m[k], k); return m; };
 const mailPlain = html => html.replace(/ data-k="\w+"/g, ''); // علامات المحرر ما تطلع في الرسالة
 async function mailBuild(a, origin, m = mailClean(), draft) {
+  const tag = nameTag(m), off = m.noName; m = mailWords(m, (t, k) => fillWords(t, { ...a, html: a.mail || a.html }, /^(from|headName|no)$/.test(k) ? off : tag)); // الغلاف صورة وحدة للكل
   const head = m.headOn ? await mailHead(a, m) : '', url = `${origin}/blog/${encodeURIComponent(a.id)}`, go = m.btnUrl || url + '?from=mail', sub = (a.sub || '').trim(), title = (a.title || '').trim(), [body, inks] = mailBody(a, m);
   const box = (t, top = 10) => `<div style="padding:${top}px 24px">${t}</div>`, P = {
     cover: m.headOn ? `<a href="${url}?from=mail"><img src="cid:head" data-k="headName" alt="${richEsc(`${m.headName}: ${title}`)}" width="${m.width}" style="display:block;width:100%;height:auto;border:0"></a>` : box(`<p class="hd" data-k="headOn" style="margin:12px 0 0;font-size:${m.hSize + 8}px;line-height:1.4;${m.hBold ? 'font-weight:bold;' : ''}color:${m.d3}">${richEsc(title)}</p>`),
@@ -81,11 +85,12 @@ async function mailBuild(a, origin, m = mailClean(), draft) {
   };
   const pre = m.pre.trim() ? `<div style="display:none;max-height:0;overflow:hidden">${richEsc(m.pre)}</div>` : '';
   const html = mailPaper(m, pre + m.order.map(k => P[k] || '').join('\n'), `${m.why.trim() ? `<span data-k="why">${mailPara(m.why)}</span><br>` : ''}${mailLinks(m)}`, inks);
-  const gist = m.bodyAll ? richPlain(richClean(a.html || '')).replace(/⟦\d+⟧/g, '') : '';
-  return { id: a.id, from: m.from.trim(), subject: (m.subject.replaceAll('{العنوان}', title).replaceAll('{الكاتبة}', a.pen || '').replace(/\s+/g, ' ').trim() || title).slice(0, 240), html: draft ? html : mailPlain(html), head: head.split(',')[1] || '', text: [title, m.hi, m.subOn && sub, gist, go, m.exTitle, m.exText, m.sign, `${m.no}: {{no}}`].filter(Boolean).join('\n\n') };
+  const gist = m.bodyAll ? richPlain(richClean(fillWords(a.mail || a.html, a, tag, richEsc))).replace(/⟦\d+⟧/g, '') : '';
+  return { id: a.id, from: m.from.trim(), subject: (m.subject.replace(/\s+/g, ' ').trim() || title).slice(0, 240), html: draft ? html : mailPlain(html), head: head.split(',')[1] || '', text: [title, m.hi, m.subOn && sub, gist, go, m.exTitle, m.exText, m.sign, `${m.no}: {{no}}`].filter(Boolean).join('\n\n') };
 }
 // الترحيب: ينحفظ جاهز مع الشكل، وأداة جيميل ترسله مثل ما هو. {{no}} رابط الإلغاء
 function mailHello(m, draft) {
+  const tag = nameTag(m), off = m.noName; m = mailWords(m, (t, k) => t.replace(/\{\s*الاسم\s*\}/g, /^(from|no)$/.test(k) ? off : tag));
   const g = k => m['hello' + k], url = m.helloUrl || 'https://shathrat101.web.app/blog?from=mail';
   const inner = `<div style="padding:26px 24px 10px">${g('Title').trim() ? `<p class="hd" data-k="helloTitle" style="font-size:${m.hSize + 2}px;${m.hBold ? 'font-weight:bold;' : ''}color:${m.d3};margin:0 0 14px;line-height:1.5">${mailPara(g('Title'))}</p>` : ''}${g('Text').split(/\n\s*\n/).filter(t => t.trim()).map(t => `<p data-k="helloText" style="margin:0 0 16px">${mailPara(t)}</p>`).join('')}${g('Btn').trim() ? mailBtn(m, url, g('Btn'), 'helloBtn') : ''}${m.helloSign.trim() ? `<p class="hd" data-k="helloSign" style="margin:16px 0 0;color:${m.d3}">${mailPara(m.helloSign)}</p>` : ''}</div>`;
   const html = mailPaper(m, inner, mailLinks(m));

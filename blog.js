@@ -191,14 +191,15 @@ document.addEventListener('click', e => {
 if (window.HAIL) dress(); else document.addEventListener('load', e => { if (e.target.id === 'art') dress(); }, true);
 // الاشتراك بالبريد
 if (window.MAIL) {
-  const f = document.getElementById('joinForm'), i = document.getElementById('joinMail'), s = document.getElementById('joinSay');
+  const f = document.getElementById('joinForm'), i = document.getElementById('joinMail'), w = document.getElementById('joinName'), s = document.getElementById('joinSay');
   f.addEventListener('submit', async e => {
-    e.preventDefault(); const b = f.querySelector('button'), email = i.value.trim();
+    e.preventDefault(); const b = f.querySelector('button'), email = i.value.trim(), name = arName(w.value);
+    if (!name) { s.textContent = w.value.trim() ? 'اكتب اسمك الأول بحروفٍ عربية، مثل نورة' : 'اكتب اسمك الأول، لنناديك به..'; return w.focus(); }
     if (!email || !i.checkValidity()) { s.textContent = 'تأكد من كتابة بريدك، مثل name@example.com'; return i.focus(); }
     b.disabled = true; s.textContent = 'لحظة…';
-    let r; try { r = await mail({ a: 'join', email, site: document.getElementById('joinSite').value }); } catch { r = {}; }
-    b.disabled = false; if (r.ok) i.value = '';
-    s.textContent = r.ok ? 'تمّ اشتراكك، أهلًا بك.. وسيصلك كلّ عددٍ فور نشره.' : r.err === 'email' ? 'تأكد من كتابة بريدك، مثل name@example.com' : r.err === 'full' ? 'اكتمل استقبال المشتركين لهذا اليوم. عُد إلينا غدًا..' : 'لم يصلنا بريدك. تأكد من اتصالك وجرّب بعد قليل.';
+    let r; try { r = await mail({ a: 'join', email, name, site: document.getElementById('joinSite').value }); } catch { r = {}; }
+    b.disabled = false; if (r.ok) i.value = w.value = '';
+    s.textContent = r.ok ? `تمّ اشتراكك، أهلًا بك يا ${name}.. وسيصلك كلّ عددٍ فور نشره.` : r.err === 'email' ? 'تأكد من كتابة بريدك، مثل name@example.com' : r.err === 'full' ? 'اكتمل استقبال المشتركين لهذا اليوم. عُد إلينا غدًا..' : 'لم يصلنا بريدك. تأكد من اتصالك وجرّب بعد قليل.';
   });
 }
 // اقتراحات القراء: تنكتب في القاعدة، وما يقدر يقراها إلا الكاتبتان

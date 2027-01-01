@@ -363,7 +363,7 @@ function imagesView() {
 // ---------- التصميم الحر (design.js) ----------
 // التصميم ينحفظ لحاله، وكلامه يبقى من خاناته. والقالب الدائم tpl يمشي على كل عدد ما له تصميم خاص
 const designId = it => `${cur}~design~${it.id.replace(cur + '~', '')}`;
-const designOf = it => designClean(get('cards', designId(it))?.design || get('cards', `tpl~design~${it.kind}`)?.design || '');
+const designOf = it => { const d = designClean(get('cards', designId(it))?.design || get('cards', `tpl~design~${it.kind}`)?.design || ''); if (d && it.kind === 'wamda') d.els.forEach(e => { if (e.f === 'pen') delete e.pre; }); return d; }; // ومضة باسم الكاتبة وحده
 const designKeys = it => it.kind === 'cover' ? ['topic', 'sadr', 'ajz', 'idea', 'poet'] : it.kind === 'mag' ? ['title'] : it.kind === 'essay' ? ['title', 'pen', 'text'] : KINDS[it.kind].fields.map(x => x[0]);
 function designVals(it) { const d = dataOf(it), v = Object.fromEntries(designKeys(it).map(k => [k, d[k] || ''])); if (it.kind === 'mag') v.date = hijri(d.date); if (it.kind === 'essay') { v.title = d.title || d.topic || ''; v.paras = d.paras; v.stamp = d.at || d.text?.length; } return v; }
 function designBase(it, key) { const d = dataOf(it), K = KINDS[it.kind]; return explode(K.spec(d), K.spec({ ...d, ...Object.fromEntries(designKeys(it).map(k => [k, '\u0001' + k])), paras: null }), designVals(it), key, +d.zoom || 1); }
@@ -445,7 +445,7 @@ async function pack(list, name) {
 
 // ---------- النشر ----------
 const plain = t => (t || '').replace(/\*/g, '');
-const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kind === 'mag' ? d.title || '' : it.kind === 'cover' ? [d.topic, opener(d), d.poet].filter(Boolean).join('\n\n') : it.kind === 'essay' ? plain(d.text) : [K.name, ...K.fields.map(([k]) => k === 'pen' && d.pen ? `بقلم: ${d.pen}` : d[k])].filter(Boolean).map(plain).join('\n\n'); };
+const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kind === 'mag' ? d.title || '' : it.kind === 'cover' ? [d.topic, opener(d), d.poet].filter(Boolean).join('\n\n') : it.kind === 'essay' ? plain(d.text) : [K.name, ...K.fields.map(([k]) => d[k])].filter(Boolean).map(plain).join('\n\n'); };
 function article() { // عدد الكاتبة نفسها، ببدايته وتنسيقه
   const s = get('sheets', mine()), o = ownTop(); // البيت يطلع إذا اختارته في المعاينة فقط
   return {

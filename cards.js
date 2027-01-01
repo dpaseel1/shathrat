@@ -274,9 +274,9 @@ const KINDS = {
       { text: d.body, size: 58, align: 'right', right: 150, pad: 270, justify: true, bar: true },
       { text: d.book, size: 40, align: 'right', right: 150, pad: 270, gap: 40 }, { text: d.author, size: 33, align: 'right', right: 150, pad: 270, sub: true, gap: 8 }] }) },
   wamda: { name: 'ومضة', hint: 'أفكار وامتنانات الأسبوع', themes: ['dark', 'light'],
-    fields: [['body', 'الفكرة أو الامتنان', 'امتنانٌ أو فكرةٌ تُكتب هنا', 6], ['pen', 'بقلم', 'اسم الكاتبة، واتركيه فاضي إذا ما تبينه']],
+    fields: [['body', 'الفكرة أو الامتنان', 'امتنانٌ أو فكرةٌ تُكتب هنا', 6], ['pen', 'اسم الكاتبة', 'اتركيه فاضي إذا ما تبينه']],
     spec: d => ({ title: 'ومضة', diamonds: true, blocks: [
-      { text: d.body, size: 54, lh: 1.42 }, { text: d.pen && `بقلم: ${d.pen}`, size: 34, sub: true, gap: 50 }] }) },
+      { text: d.body, size: 54, lh: 1.42 }, { text: d.pen, size: 34, sub: true, gap: 50 }] }) },
   mazeed: { name: 'مَزيد الجُمعة', hint: 'آية ووقفة ودعاء', themes: ['pink', 'dark', 'light'],
     fields: [['quote', 'الآية', 'اكتبي الآية هنا', 2], ['body', 'الوقفة', 'اكتبي التفسير أو الوقفة', 6], ['dua', 'الدعاء', 'اللهمَّ…', 2]],
     spec: d => ({ title: 'مَزيدْ يوم الجُمعة', diamonds: true, blocks: [

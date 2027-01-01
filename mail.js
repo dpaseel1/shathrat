@@ -62,10 +62,11 @@ ${inner}
 }
 const mailPara = t => richEsc(t.trim()).replace(/\n/g, '<br>');
 const mailBtn = (m, url, t, k) => `<p dir="rtl" style="margin:12px 0;text-align:center"><a class="go" data-k="${k}" href="${richEsc(url)}" style="display:inline-block;background:${m.d6};color:${m.d7};text-decoration:none;padding:8px 26px;border-radius:${m.btnR}px">${richEsc(t)}</a></p>`;
-// الروابط كلمات دائمًا، وما يطلع أي رابط مكشوف
+// الروابط كلمات ورموز، وما يطلع أي رابط مكشوف. الرموز صور لأن جيميل ما يعرض SVG، ولونها وسط يبان بالنهاري والليلي
 function mailLinks(m) {
-  const l = [['site', 'https://shathrat101.web.app/blog?from=mail'], ...['kitabh', 'substack', 'instagram', 'whatsapp', 'more'].map(k => [k, m[k + 'Url']])].filter(([k, u]) => m[k].trim() && u).map(([k, u]) => `<a data-k="${k}" href="${richEsc(u)}" style="color:${m.d4}">${richEsc(m[k].trim())}</a>`);
-  return [...l, `<a data-k="no" href="{{no}}" style="color:${m.d4}">${richEsc(m.no)}</a>`].join(' · ');
+  const l = [['site', 'https://shathrat101.web.app/blog?from=mail'], ...['kitabh', 'substack', 'more'].map(k => [k, m[k + 'Url']])].filter(([k, u]) => m[k].trim() && u).map(([k, u]) => `<a data-k="${k}" href="${richEsc(u)}" style="color:${m.d4}">${richEsc(m[k].trim())}</a>`);
+  const pics = [['instagram', 'انستغرام'], ['whatsapp', 'واتساب']].filter(([k]) => m[k + 'On'] && m[k + 'Url']).map(([k, n]) => `<a data-k="${k}On" href="${richEsc(m[k + 'Url'])}" title="${n}" style="display:inline-block;padding:6px 9px;text-decoration:none;color:${m.d4}"><img src="https://shathrat101.web.app/${k}.png" width="26" height="26" alt="${n}" style="display:block;border:0"></a>`).join('');
+  return (pics && `<span style="display:block;padding-bottom:4px">${pics}</span>`) + [...l, `<a data-k="no" href="{{no}}" style="color:${m.d4}">${richEsc(m.no)}</a>`].join(' · ');
 }
 const mailPlain = html => html.replace(/ data-k="\w+"/g, ''); // علامات المحرر ما تطلع في الرسالة
 async function mailBuild(a, origin, m = mailClean(), draft) {

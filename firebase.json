@@ -3,7 +3,7 @@
     {
       "site": "shathrat101",
       "public": "dist",
-      "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js theme.js site.js mail.js hail.woff dist/",
+      "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js theme.js site.js mail.js hail.woff instagram.png whatsapp.png dist/",
       "headers": [
         {
           "source": "**",
@@ -31,6 +31,15 @@
             {
               "key": "Permissions-Policy",
               "value": "camera=(), microphone=(), geolocation=(), payment=()"
+            }
+          ]
+        },
+        {
+          "source": "/@(instagram|whatsapp).png",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=2592000"
             }
           ]
         },

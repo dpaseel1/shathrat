@@ -234,7 +234,7 @@ document.addEventListener('mousedown', e => { if (e.target.closest('.fmt') && !e
 document.addEventListener('click', e => {
   const m = e.target.closest('[data-menu]');
   if (m) { const d = m.nextElementSibling; if (d.hidden) fillMenu(m.dataset.menu, d); richMenus(d); d.hidden = !d.hidden; m.setAttribute('aria-expanded', !d.hidden); if (!d.hidden) { d.style.translate = ''; const r = d.getBoundingClientRect(), z = m.closest('.fmt').getBoundingClientRect(); const dx = r.left < z.left ? z.left - r.left : r.right > z.right ? z.right - r.right : 0; if (dx) d.style.translate = dx + 'px 0'; } return; }
-  const box = e.target.closest('.drop'), lk = e.target.closest('[data-lk]'), lo = e.target.closest('[data-look]');
+  const box = e.target.closest('.drop'), lk = box && e.target.closest('[data-lk]'), lo = e.target.closest('[data-look]');
   if (lk) { const err = richLink(lk.dataset.lk, box); if (err) { const i = box.querySelector('[data-lkurl]'); i.setCustomValidity(err); i.reportValidity(); i.oninput = () => i.setCustomValidity(''); } return; }
   if (lo) { const i = box.querySelector('[data-word]'), w = i.value.trim(); if (!w) return i.focus(); window.open(LOOK[lo.dataset.look](w), 'mujam', 'popup,width=520,height=760'); return richMenus(); }
   if (e.target.closest('[data-shut]')) return e.target.closest('dialog').close();

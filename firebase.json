@@ -3,7 +3,7 @@
     {
       "site": "shathrat101",
       "public": "dist",
-      "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js theme.js mail.js hail.woff dist/",
+      "predeploy": "mkdir -p dist && cp index.html assets.js cards.js rich.js config.js backend.js app.js blog.html blog.js theme.js site.js mail.js hail.woff dist/",
       "headers": [
         {
           "source": "**",
@@ -14,7 +14,7 @@
             },
             {
               "key": "Content-Security-Policy",
-              "value": "default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' data: blob: https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com https://api.languagetool.org https://script.google.com https://script.googleusercontent.com; frame-src https://shathrat-e6f6e.firebaseapp.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+              "value": "default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' data: blob: https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com https://api.languagetool.org https://script.google.com https://script.googleusercontent.com; frame-src 'self' https://shathrat-e6f6e.firebaseapp.com; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
             },
             {
               "key": "X-Content-Type-Options",
@@ -22,7 +22,7 @@
             },
             {
               "key": "X-Frame-Options",
-              "value": "DENY"
+              "value": "SAMEORIGIN"
             },
             {
               "key": "Referrer-Policy",

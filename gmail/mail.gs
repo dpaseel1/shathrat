@@ -5,6 +5,7 @@ const PROJECT = 'shathrat-e6f6e', SITE = 'https://shathrat101.web.app', NAME = '
 const DAILY = 30;    // أكثر عدد لرسائل التأكيد باليوم، عشان ما أحد يستنزف حد جيميل
 const KEEP = 10;     // نتركها من حد اليوم لرسائل التأكيد
 const ON = 'on', WAIT = 'wait', MOST = 800; // سقف المشتركين، أبعد بكثير من حد جيميل
+const OPEN = false;  // القفل: ما تنرسل رسالة تأكيد ولا ترحيب لأي أحد لين تعتمد الكاتبتان
 const HOUR = 3600000, EXEC = 'https://script.google.com/macros/s/AKfycbzKhQpYOFqZGGUTw5SfwnD54cW-12xiqzj3nK9QHz0uDcrkrl04ro2OmE_V5lDsGuW9/exec';
 
 const props = () => PropertiesService.getScriptProperties();
@@ -29,6 +30,7 @@ function doPost(e) {
     if (q.a === 'status') return reply(status());
     if (q.a === 'test') return reply(test(q, me));
     if (q.a === 'send') return reply(send(q));
+    if (q.a === 'hello') { if (MailApp.getRemainingDailyQuota() < 1) return reply({ err: 'full' }); hello(me, helloClean(q.w), SITE + '/blog'); return reply({ ok: true, to: me }); }
     if (q.a === 'stats') return reply(stats());
     if (q.a === 'add') return reply(add(q));
     if (q.a === 'del') return reply(del(q));
@@ -57,6 +59,7 @@ function locked(f) {
 
 // ---------- الاشتراك ----------
 function join(q) {
+  if (!OPEN) return { err: 'full' };
   if (q.site) return { ok: true }; // خانة مخفية، ما يعبّيها إلا برنامج
   const email = String(q.email || '').trim().toLowerCase();
   if (email.length > 120 || !MAIL_OK.test(email)) return { err: 'email' };
@@ -73,18 +76,46 @@ function join(q) {
     if (old) drop(old);
     put({ key: key, email: email, state: WAIT, since: now, last: '' });
     const url = SITE + '/blog#sub=' + key;
-    MailApp.sendEmail({ to: email, name: NAME, subject: 'أكّدوا اشتراككم في شَذرات المِحبرة',
-      body: 'أهلًا بكم يا أصدقاء..\n\nبقيت خطوةٌ لتصلكم شَذراتنا، افتحوا الرابط وأكّدوا اشتراككم:\n' + url + '\n\nوإن لم تطلبوا الاشتراك، فتجاهلوا هذه الرسالة ولن يصلكم شيء.',
-      htmlBody: shell('<p style="font-size:24px;font-weight:bold;margin:0 0 12px">أهلًا بكم يا أصدقاء..</p><p style="margin:0 0 24px">بقيت خطوةٌ لتصلكم شَذراتنا، أكّدوا اشتراككم من هنا:</p><p style="margin:0 0 28px"><a class="go" href="' + url + '" style="display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:12px 30px;border-radius:8px">تأكيد الاشتراك</a></p>', 'وإن لم تطلبوا الاشتراك، فتجاهلوا هذه الرسالة ولن يصلكم شيء.') });
+    MailApp.sendEmail({ to: email, name: NAME, subject: 'أكّد اشتراكك في شَذرات المِحبرة',
+      body: 'أهلًا بك يا صديقنا..\n\nبقيت خطوةٌ لتصلك شَذراتنا، افتح الرابط وأكّد اشتراكك:\n' + url + '\n\nوإن لم تطلب الاشتراك، فتجاهل هذه الرسالة ولن يصلك شيء.',
+      htmlBody: shell('<p style="font-size:24px;font-weight:bold;margin:0 0 12px">أهلًا بك يا صديقنا..</p><p style="margin:0 0 24px">بقيت خطوةٌ لتصلك شَذراتنا، أكّد اشتراكك من هنا:</p><p style="margin:0 0 28px"><a class="go" href="' + url + '" style="display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:12px 30px;border-radius:8px">تأكيد الاشتراك</a></p>', 'وإن لم تطلب الاشتراك، فتجاهل هذه الرسالة ولن يصلك شيء.') });
     return { ok: true };
   });
 }
 const byKey = k => { const v = /^[0-9a-f]{64}$/.test(k || '') && props().getProperty('s:' + k); return v ? row('s:' + k, v) : null; };
-const confirm = q => locked(() => { const r = byKey(q.key); if (!r) return { err: 'old' }; if (r.state !== ON) { r.state = ON; r.since = Date.now(); put(r); } return { ok: true }; });
+function confirm(q) {
+  let fresh = null;
+  const out = locked(() => { const r = byKey(q.key); if (!r) return { err: 'old' }; if (r.state !== ON) { r.state = ON; r.since = Date.now(); put(r); fresh = r; } return { ok: true }; });
+  // الترحيب مرة وحدة، أول ما يأكّد. وإذا تعذّر إرساله يبقى اشتراكه صحيح
+  if (fresh) try { const w = helloText(); if (OPEN && w.helloOn && MailApp.getRemainingDailyQuota() > 0) hello(fresh.email, w, SITE + '/blog#no=' + fresh.key); } catch (x) { console.error(x); }
+  return out;
+}
+
+// ---------- الرسالة الترحيبية: كلامها من صفحة «شكل المدونة» ----------
+const HELLO = { helloOn: false, helloSubject: 'أهلًا بك في شَذرات المِحبرة', helloTitle: 'أهلًا بك بيننا..', helloText: 'سعدنا بانضمامك، ومن اليوم لك في هذه المساحة الدافئة مكان..\n\nستصلك شَذراتنا في بريدك فور نشرها، وإن شغلتك الأيام عنها، فهي تنتظرك حتى تعود.\n\nوإلى أن نلتقي في العدد القادم، هذا آخر ما خطّته محبرتنا:', helloBtn: 'اقرأ العدد الأخير', helloSign: 'مع كل الامتنان،\nومضة، وأثر..' };
+function helloClean(s) {
+  const out = {}; Object.keys(HELLO).forEach(k => { const v = s && s[k]; out[k] = typeof v === typeof HELLO[k] ? (k === 'helloOn' ? v : v.slice(0, 20000)) : HELLO[k]; });
+  out.helloSubject = out.helloSubject.replace(/\s+/g, ' ').trim().slice(0, 200) || HELLO.helloSubject; return out;
+}
+function helloText() {
+  try {
+    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/shots/site', { muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) return helloClean(JSON.parse(JSON.parse(r.getContentText()).fields.json.stringValue));
+  } catch (x) { console.error(x); }
+  return helloClean({});
+}
+function hello(to, w, no) {
+  const para = t => safe(t.trim()).replace(/\n/g, '<br>'), url = SITE + '/blog?from=mail';
+  const text = w.helloText.split(/\n\s*\n/).filter(t => t.trim()).map(t => '<p style="margin:0 0 18px">' + para(t) + '</p>').join('');
+  MailApp.sendEmail({ to: to, name: NAME, subject: w.helloSubject,
+    body: [w.helloTitle, w.helloText, w.helloBtn && w.helloBtn + ': ' + url, w.helloSign, 'إلغاء الاشتراك: ' + no].filter(Boolean).join('\n\n'),
+    htmlBody: shell((w.helloTitle ? '<p class="hd" style="font-size:30px;font-weight:bold;color:#8b0a1a;margin:0 0 14px">' + para(w.helloTitle) + '</p>' : '') + text + (w.helloBtn ? '<p style="margin:8px 0 28px"><a class="go" href="' + url + '" style="display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:10px 30px;border-radius:8px">' + safe(w.helloBtn) + '</a></p>' : '') + (w.helloSign ? '<p class="hd" style="margin:0 0 28px;font-size:22px;color:#8b0a1a">' + para(w.helloSign) + '</p>' : ''),
+      '<a class="mt" href="' + url + '" style="color:#7c4a45">موقع شَذرات المِحبرة</a> · <a class="mt" href="' + no + '" style="color:#7c4a45">إلغاء الاشتراك</a>') });
+}
 const leave = q => locked(() => { const r = byKey(q.key); if (r) { drop(r); if (r.state === ON) props().setProperty('gone', String(+(props().getProperty('gone') || 0) + 1)); } return { ok: true }; }); // ينحذف إيميله بالكامل
 
 function shell(inner, foot) {
-  return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><style>@font-face{font-family:Hail;src:url(' + SITE + '/hail.woff) format("woff")}</style><style>:root{color-scheme:light dark}@media (prefers-color-scheme:dark){.bg{background:#260608!important}.pp{background:#360a0f!important;color:#efe6cf!important}.mt{color:#c9ab93!important;border-color:#6d3434!important}.go{background:#efe6cf!important;color:#3d090d!important}}</style></head><body class="bg" style="margin:0;background:#f5e6c6"><div class="bg" dir="rtl" style="background:#f5e6c6;padding:20px 10px;text-align:right"><div class="pp" style="max-width:620px;margin:auto;background:#fffef3;color:#3d090d;border-radius:10px;padding:28px 26px;font-family:Hail,Amiri,\'Traditional Arabic\',\'Geeza Pro\',\'Times New Roman\',serif;font-size:19px;line-height:1.9">' + inner + '<p class="mt" style="border-top:1px solid #dcc39f;padding-top:16px;margin:0;font-size:15px;color:#7c4a45">' + foot + '</p></div></div></body></html>';
+  return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><style>@font-face{font-family:Hail;src:url(' + SITE + '/hail.woff) format("woff")}</style><style>:root{color-scheme:light dark}@media (prefers-color-scheme:dark){.bg{background:#260608!important}.pp{background:#360a0f!important;color:#efe6cf!important}.mt{color:#c9ab93!important;border-color:#6d3434!important}.hd{color:#e8cfa6!important}.go{background:#efe6cf!important;color:#3d090d!important}}</style></head><body class="bg" style="margin:0;background:#f5e6c6"><div class="bg" dir="rtl" style="background:#f5e6c6;padding:20px 10px;text-align:right"><div class="pp" style="max-width:620px;margin:auto;background:#fffef3;color:#3d090d;border-radius:10px;padding:28px 26px;font-family:Hail,Amiri,\'Traditional Arabic\',\'Geeza Pro\',\'Times New Roman\',serif;font-size:19px;line-height:1.9">' + inner + '<p class="mt" style="border-top:1px solid #dcc39f;padding-top:16px;margin:0;font-size:15px;color:#7c4a45">' + foot + '</p></div></div></body></html>';
 }
 
 // ---------- الإحصائيات: أرقام فقط ----------

@@ -11,6 +11,36 @@ const flat = d => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.e
 const pic = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u || '') ? u : '';
 const day = d => hijri(d);
 let list = null, turn = 0;
+// ---------- شكل المدونة: الأصلي، وفوقه اللي حفظته الكاتبتان ----------
+const PV = new URLSearchParams(location.search).has('preview') && parent !== window, $ = i => document.getElementById(i);
+let C = siteClean(); try { C = siteClean(JSON.parse(localStorage.getItem('shadharat:site') || '{}')); } catch {}
+const NET = ['kitabh', 'substack', 'instagram', 'whatsapp'], joinOn = () => C.joinOn && (PV || window.MAIL_OPEN && !!window.MAIL);
+const isHome = () => /^\/blog\/?$/.test(location.pathname) && !/^#(sub|no)=/.test(location.hash);
+function dressUp() {
+  const st = document.documentElement.style, D = siteClean(), put = (k, v) => v ? st.setProperty('--' + k, v) : st.removeProperty('--' + k);
+  for (const k of ['c1', 'c2', 'c3', 'cream']) put(k, C[k]);
+  for (const [k, n] of [['bg', 'Bg'], ['ink', 'Ink'], ['red', 'Red'], ['soft', 'Soft']]) put(k, `light-dark(${C['day' + n]},${C['night' + n]})`);
+  // الألوان الثانوية تتبع ألوانهما إذا تغيّرت
+  const own = ['Bg', 'Ink', 'Red', 'Soft'].some(n => C['day' + n] !== D['day' + n] || C['night' + n] !== D['night' + n]);
+  const mix = n => `light-dark(color-mix(in oklab,${C.dayInk} ${n}%,${C.dayBg}),color-mix(in oklab,${C.nightInk} ${n}%,${C.nightBg}))`;
+  put('mute', own && mix(74)); put('line', own && mix(24)); put('paper', own && mix(4)); put('on', own && `light-dark(${C.dayBg},${C.nightBg})`);
+  put('ts', String(C.titleSize / 100)); put('bs', C.bodySize + 'px'); put('cols', String(C.cols));
+  const nav = [['navAll', '/blog#all', 1], ['navAbout', '/blog/about', C.aboutOn], ['navAsk', '#suggest', C.askOn]].filter(x => x[2] && C[x[0]]);
+  $('nav').innerHTML = nav.map(([k, u]) => `<a href="${u}" data-k="${k}">${esc(C[k])}</a>`).join('');
+  $('flip').hidden = !C.flip; $('quill').hidden = !C.quill;
+  document.querySelectorAll('body>section [data-k],footer [data-k]:not(img):not(a),#motto').forEach(e => { e.textContent = C[e.dataset.k]; });
+  document.querySelector('footer .line').hidden = !C.footLine;
+  $('links').innerHTML = (C.aboutOn && C.navAbout ? `<a href="/blog/about" data-k="navAbout">${esc(C.navAbout)}</a>` : '') + NET.filter(k => C[k] && C[k + 'Url']).map(k => `<a href="${esc(C[k + 'Url'])}" target="_blank" rel="noopener" data-k="${k}">${esc(C[k])}</a>`).join('');
+  const box = { motto: $('motto'), shelf: $('mainBox'), join: $('join'), ask: $('suggest') }, foot = document.querySelector('footer'), home = isHome();
+  // في الرئيسية بالترتيب اللي تختارانه، وفي باقي الصفحات المحتوى أول
+  const seq = home ? C.order : ['shelf', ...C.order.filter(k => k !== 'shelf')];
+  if (seq.some((k, i) => box[k].nextElementSibling !== (box[seq[i + 1]] || foot))) seq.forEach(k => foot.before(box[k]));
+  box.motto.hidden = !home || !C.mottoOn || !C.motto; box.ask.hidden = !C.askOn; if (isHome() || !/^#(sub|no)=/.test(location.hash)) box.join.hidden = !joinOn();
+}
+// المحفوظ من آخر زيارة يطلع فورًا، والجديد يوصل بعده
+const fresh = PV ? Promise.resolve() : fetch(`${ROOT}/shots/site${KEY}`).then(r => r.ok ? r.json() : r.status === 404 || r.status === 403 ? null : Promise.reject()).then(d => {
+  const j = d?.fields?.json?.stringValue || '{}'; C = siteClean(JSON.parse(j)); try { localStorage.setItem('shadharat:site', j); } catch {}
+}).catch(() => {});
 
 let asking = null;
 const load = () => list ? Promise.resolve(list) : asking ||= ask().finally(() => { asking = null; });
@@ -30,9 +60,9 @@ async function one(c, id, only) {
   if (!r.ok) throw r.status;
   return flat(await r.json());
 }
-const top$ = document.getElementById('front'), MOTTO = 'لأن الكتابة متنفسٌ وشعور، جمعتنا هذه المساحة الدافئة..';
+const top$ = document.getElementById('front');
 function head(small) {
-  document.getElementById('home').innerHTML = small ? '<p>شَذرات المِحبرة</p>' : '<h1>شَذرات المِحبرة</h1>';
+  $('home').innerHTML = `<${small ? 'p' : 'h1'} data-k="name">${esc(C.name)}</${small ? 'p' : 'h1'}>`; dressUp();
   if (small) top$.hidden = true;
 }
 // صورة العدد الأصلية، بدون بطاقات السوشل ميديا
@@ -58,16 +88,16 @@ function covers(root) {
   }), { rootMargin: '300px' });
   root.querySelectorAll('[data-cover]').forEach(c => see.observe(c));
 }
-const joinLink = () => window.MAIL && window.MAIL_OPEN ? '<a class="btn line" href="#join">اشتركوا في النشرة</a>' : /^https:\/\//.test(window.LINKS?.kitabh || '') ? `<a class="btn line" href="${esc(window.LINKS.kitabh)}" target="_blank" rel="noopener">اشتركوا في النشرة</a>` : '';
+const joinLink = () => !C.joinGo ? '' : joinOn() ? `<a class="btn line" href="#join" data-k="joinGo">${esc(C.joinGo)}</a>` : C.kitabhUrl ? `<a class="btn line" href="${esc(C.kitabhUrl)}" target="_blank" rel="noopener" data-k="joinGo">${esc(C.joinGo)}</a>` : '';
 function shelf() {
-  const [x, ...rest] = list, url = x && `/blog/${encodeURIComponent(x.id)}`;
+  const x = list.find(y => y.id === C.pin) || list[0], rest = list.filter(y => y !== x), url = x && `/blog/${encodeURIComponent(x.id)}`;
   if (x) {
-    front(x, `<p class="when">العدد الأخير، ${esc(day(x.date))}</p><h2><a href="${url}">${esc(x.title || '')}</a></h2>${x.sub ? `<p class="sub">${esc(x.sub)}</p>` : ''}<p class="lead" hidden></p><div class="row"><a class="btn" href="${url}">اقرؤوا العدد</a>${joinLink()}</div>`);
+    front(x, `<p class="when" data-k="when">${esc([C.when, day(x.date)].filter(Boolean).join('، '))}</p><h2><a href="${url}">${esc(x.title || '')}</a></h2>${x.sub ? `<p class="sub">${esc(x.sub)}</p>` : ''}<p class="lead" hidden></p><div class="row"><a class="btn" href="${url}" data-k="read">${esc(C.read)}</a>${joinLink()}</div>`);
     const p = top$.querySelector('.lead');
-    (x.html ? Promise.resolve(x) : one('archive', x.id, 'html')).then(a => { x.html = a?.html || ''; const t = richPlain(richClean(x.html.replace(/⟦\d+⟧/g, ''))).split('\n').map(l => l.trim()).find(l => l.length > 60); if (!t) return; p.textContent = t.length > 170 ? t.slice(0, 170).replace(/\s+\S*$/, '') + '..' : t; p.hidden = false; }).catch(() => {});
+    if (C.lead) (x.html ? Promise.resolve(x) : one('archive', x.id, 'html')).then(a => { x.html = a?.html || ''; const t = richPlain(richClean(x.html.replace(/⟦\d+⟧/g, ''))).split('\n').map(l => l.trim()).find(l => l.length > 60); if (!t) return; p.textContent = t.length > 170 ? t.slice(0, 170).replace(/\s+\S*$/, '') + '..' : t; p.hidden = false; }).catch(() => {});
   } else top$.hidden = true;
-  el.innerHTML = `<p class="motto">${MOTTO}</p>${list.length ? '' : '<p>ما نُشر شيء بعد. مرّوا علينا قريبًا.</p>'}${rest.length ? `<h2 class="sec" id="all">الأعداد السابقة</h2>
-  <div class="shelf">${rest.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}">${card(x)}<h3 class="sr">${esc(x.title || '')}، ${esc(day(x.date))}</h3>${x.sub ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>` : ''}`;
+  el.innerHTML = `${list.length ? '' : '<p>لم يُنشر شيءٌ بعد.. مُرّ علينا قريبًا.</p>'}${rest.length ? `<h2 class="sec" id="all" data-k="shelf">${esc(C.shelf)}</h2>
+  <div class="shelf">${rest.map(x => `<a class="past" href="/blog/${encodeURIComponent(x.id)}">${card(x)}<h3 class="sr">${esc(x.title || '')}، ${esc(day(x.date))}</h3>${x.sub && C.subs ? `<p class="tag two">${esc(x.sub)}</p>` : ''}</a>`).join('')}</div>` : ''}`;
   covers(el);
   if (location.hash === '#all') document.getElementById('all')?.scrollIntoView();
 }
@@ -75,15 +105,15 @@ function article(a) {
   const shot = k => `<img data-shot="${esc(a.id)}~${+k}" alt="${esc(`${a.title}${a.sub ? '، ' + a.sub : ''}`)}">`;
   const own = (a.pics || []).filter(k => !(a.social || []).includes(k)).slice(1); // الأولى صارت صورة الواجهة
   const pics = own.length ? `<div class="pics">${own.map(shot).join('')}</div>` : '';
-  front(a, `<p class="when">${esc(day(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}، قراءة ${minutes(a.html)} د</p><h1>${esc(a.title || '')}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}`);
+  front(a, `<p class="when">${esc(day(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}${C.mins ? `، قراءة ${minutes(a.html)} د` : ''}</p><h1>${esc(a.title || '')}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}`);
   el.innerHTML = `<article class="read">${pics}<div class="body">${richLinks(richClean(a.html || '')).replace(/⟦(\d+)⟧/g, (_, k) => shot(k))}</div></article>
-  <div class="after"><div class="row"><button class="btn" id="share">شاركوا العدد</button>${joinLink().replace(' line', '')}<a class="btn" href="/blog">كل الأعداد</a></div><nav class="turn" aria-label="أعداد أخرى"></nav></div>`;
+  <div class="after"><div class="row"><button class="btn" id="share" data-k="share">${esc(C.share)}</button>${joinLink().replace(' line', '')}<a class="btn" href="/blog" data-k="allBtn">${esc(C.allBtn)}</a></div><nav class="turn" aria-label="أعداد أخرى"></nav></div>`;
   const here = el.querySelector('.turn'), side = (x, w) => x ? `<a class="past" href="/blog/${encodeURIComponent(x.id)}"><p>${w}</p>${card(x)}<span class="sr">${esc(x.title || '')}</span></a>` : '';
-  load().then(l => { const n = l.findIndex(x => x.id === a.id); if (n < 0) return; here.innerHTML = side(l[n + 1], 'العدد السابق') + side(l[n - 1], 'العدد التالي'); covers(here); }).catch(() => {});
+  load().then(l => { const n = l.findIndex(x => x.id === a.id); if (n < 0) return; here.innerHTML = side(l[n + 1], esc(C.prev)) + side(l[n - 1], esc(C.next)); covers(here); }).catch(() => {});
   document.getElementById('share').addEventListener('click', async e => {
     const url = location.origin + location.pathname, b = e.currentTarget;
     if (navigator.share) { try { await navigator.share({ title: `${a.title} | شَذرات المِحبرة`, url }); } catch {} return; }
-    try { await navigator.clipboard.writeText(url); b.textContent = 'انتسخ الرابط'; } catch { b.textContent = 'ما انتسخ الرابط'; }
+    try { await navigator.clipboard.writeText(url); b.textContent = 'نُسخ الرابط، شاركه مع من تحب'; } catch { b.textContent = 'لم يُنسخ الرابط'; }
   });
   el.querySelectorAll('img[data-shot]').forEach(async i => { try { const s = pic((await one('shots', i.dataset.shot))?.src); if (s) return i.src = s; } catch {} i.remove(); });
 }
@@ -93,16 +123,16 @@ const mail = async d => { for (let n = 4; ; n--) try { const r = await fetch(win
 function letter() {
   const m = /^#(sub|no)=([0-9a-f]{64})$/.exec(location.hash); if (!m || !window.MAIL) return false;
   const on = m[1] === 'sub'; turn++; head(true);
-  el.innerHTML = `<div class="read"><h1>${on ? 'خطوةٌ وتصلكم شَذراتنا..' : 'إلغاء الاشتراك'}</h1><p>${on ? 'أكّدوا اشتراككم، ليصلكم كلّ عددٍ فور نشره.' : 'لن تصلكم أعدادنا بعد الآن، ونحذف بريدكم من عندنا. وبابنا مفتوحٌ لكم متى عدتم..'}</p><p><button class="btn" id="letterGo">${on ? 'تأكيد الاشتراك' : 'إلغاء اشتراكي'}</button></p></div>`;
+  el.innerHTML = `<div class="read"><h1>${on ? 'خطوةٌ وتصلك شَذراتنا..' : 'إلغاء الاشتراك'}</h1><p>${on ? 'أكّد اشتراكك، ليصلك كلّ عددٍ فور نشره.' : 'لن تصلك أعدادنا بعد الآن، ونحذف بريدك من عندنا. وبابنا مفتوحٌ لك متى عدت..'}</p><p><button class="btn" id="letterGo">${on ? 'تأكيد الاشتراك' : 'إلغاء اشتراكي'}</button></p></div>`;
   document.getElementById('join').hidden = true; scrollTo(0, 0);
   document.getElementById('letterGo').addEventListener('click', async e => {
     const b = e.target, p = b.parentNode; b.disabled = true; b.textContent = 'لحظة…';
     let r; try { r = await mail({ a: on ? 'ok' : 'no', key: m[2] }); } catch { r = {}; }
-    if (!r.ok && r.err !== 'old') { b.disabled = false; b.textContent = 'ما تمّ، جرّبوا مرة ثانية'; return; }
+    if (!r.ok && r.err !== 'old') { b.disabled = false; b.textContent = 'لم يتمّ، جرّب مرةً أخرى'; return; }
     history.replaceState(null, '', '/blog');
-    const [h, t] = r.err ? ['انتهت صلاحية هذا الرابط', 'اشتركوا من جديد من أسفل المدونة.'] : on ? ['تمّ اشتراككم..', 'يسعدنا انضمامكم لشَذراتنا، ونلتقي في العدد القادم.'] : ['أُلغي اشتراككم', 'كونوا بخير..'];
+    const [h, t] = r.err ? ['انتهت صلاحية هذا الرابط', 'اشترك من جديد من أسفل المدونة.'] : on ? ['تمّ اشتراكك، أهلًا بك..', 'سعدنا بانضمامك لشَذراتنا، ونلتقي في العدد القادم.'] : ['أُلغي اشتراكك', 'كن بخير..'];
     el.querySelector('h1').textContent = h; p.previousElementSibling.textContent = t;
-    p.innerHTML = '<a class="btn" href="/blog">كل الأعداد</a>'; document.getElementById('join').hidden = !window.MAIL_OPEN || (!r.err && on);
+    p.innerHTML = `<a class="btn" href="/blog">${esc(C.allBtn)}</a>`; $('join').hidden = !joinOn() || (!r.err && on);
   });
   return true;
 }
@@ -110,44 +140,48 @@ function letter() {
 let from = new URLSearchParams(location.search).get('from') === 'mail';
 function visit(p) {
   const was = from; from = false; if (was) history.replaceState(null, '', location.pathname + location.hash);
-  if (!window.MAIL) return;
+  if (!window.MAIL || PV) return;
   let first = false; const day = new Date(Date.now() + 108e5).toISOString().slice(0, 10);
   try { if (localStorage.getItem('shadharat:writer')) return; first = localStorage.getItem('shadharat:day') !== day; if (first) localStorage.setItem('shadharat:day', day); } catch {}
   fetch(window.MAIL, { method: 'POST', keepalive: true, body: JSON.stringify({ a: 'hit', p, first, mail: was }) }).catch(() => {});
 }
+const ABOUT = 'about';
+function about() {
+  $('front').hidden = true;
+  front({}, `<h1 data-k="aboutTitle">${esc(C.aboutTitle)}</h1>`);
+  el.innerHTML = `<div class="about"><h2 data-k="aboutHead">${esc(C.aboutHead)}</h2><div data-k="aboutText">${C.aboutText.split(/\n\s*\n/).filter(t => t.trim()).map(t => `<p>${esc(t.trim())}</p>`).join('')}</div><p class="sign" data-k="aboutSign">${esc(C.aboutSign)}</p><div class="row"><a class="btn" href="/blog" data-k="allBtn">${esc(C.allBtn)}</a>${joinLink().replace(' line', '')}</div></div>`;
+}
 async function show(top) {
+  await Promise.race([fresh, new Promise(r => setTimeout(r, 1500))]);
   if (letter()) return;
   const me = ++turn, id = decodeURIComponent(location.pathname.replace(/^\/blog\/?/, '').replace(/\/$/, ''));
   head(!!id); if (top) el.innerHTML = '<p>نفتح المِحبرة…</p>';
+  if (id === ABOUT && C.aboutOn) { about(); document.title = `${C.aboutTitle} | ${C.name}`; visit(ABOUT); if (top) scrollTo(0, 0); return; }
   try {
     const more = load(); more.catch(() => {});
     const a = id ? await one('archive', id) : await more && 0;
     if (me !== turn) return;
     if (!id || (a && !a.gone && TYPES.includes(a.type))) visit(id);
-    if (!id) shelf(); else if (a && !a.gone && TYPES.includes(a.type)) article(a); else el.innerHTML = '<p>ما لقينا هذا العدد. يمكن تغيّر رابطه أو ما عاد منشورًا.</p><p><a class="btn" href="/blog">كل الأعداد</a></p>';
-    document.title = id && a ? `${a.title} | شَذرات المِحبرة` : 'شَذرات المِحبرة';
+    if (!id) shelf(); else if (a && !a.gone && TYPES.includes(a.type)) article(a); else el.innerHTML = `<p>لم نجد هذا العدد، ربما تغيّر رابطه أو لم يعد منشورًا.</p><p><a class="btn" href="/blog">${esc(C.allBtn)}</a></p>`;
+    document.title = id && a ? `${a.title} | ${C.name}` : C.name;
     if (top) scrollTo(0, 0);
-  } catch { if (me === turn) el.innerHTML = '<p>ما قدرنا نفتح المدونة الآن. تأكدوا من الاتصال وحدّثوا الصفحة.</p>'; }
+  } catch { if (me === turn) el.innerHTML = '<p>تعذّر فتح المدونة الآن. تأكد من اتصالك ثم حدّث الصفحة.</p>'; }
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="/blog"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
   e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); show(true);
 });
 if (window.HAIL) dress(); else document.addEventListener('load', e => { if (e.target.id === 'art') dress(); }, true);
-// روابط الحسابات
-const L = window.LINKS || {};
-document.getElementById('links').innerHTML = [['kitabh', 'النشرة على كتابة'], ['substack', 'سبستاك'], ['instagram', 'انستغرام'], ['whatsapp', 'قناة الواتس']].filter(([k]) => /^https:\/\//.test(L[k] || '')).map(([k, n]) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n}</a>`).join('');
 // الاشتراك بالبريد
-if (window.MAIL && window.MAIL_OPEN) {
+if (window.MAIL) {
   const f = document.getElementById('joinForm'), i = document.getElementById('joinMail'), s = document.getElementById('joinSay');
-  document.getElementById('join').hidden = false;
   f.addEventListener('submit', async e => {
     e.preventDefault(); const b = f.querySelector('button'), email = i.value.trim();
-    if (!email || !i.checkValidity()) { s.textContent = 'تأكدوا من كتابة البريد، مثل name@example.com'; return i.focus(); }
+    if (!email || !i.checkValidity()) { s.textContent = 'تأكد من كتابة بريدك، مثل name@example.com'; return i.focus(); }
     b.disabled = true; s.textContent = 'لحظة…';
     let r; try { r = await mail({ a: 'join', email, site: document.getElementById('joinSite').value }); } catch { r = {}; }
     b.disabled = false; if (r.ok) i.value = '';
-    s.textContent = r.ok ? 'أرسلنا لكم رسالة، افتحوها وأكّدوا اشتراككم.. وإن غابت، فابحثوا عنها في البريد غير المرغوب.' : r.err === 'email' ? 'تأكدوا من كتابة البريد، مثل name@example.com' : r.err === 'full' ? 'اكتمل استقبال المشتركين لهذا اليوم. عودوا إلينا غدًا..' : 'ما وصلنا بريدكم. تأكدوا من الاتصال وجرّبوا بعد قليل.';
+    s.textContent = r.ok ? 'أرسلنا لك رسالة، افتحها وأكّد اشتراكك.. وإن غابت عنك، فابحث عنها في البريد غير المرغوب.' : r.err === 'email' ? 'تأكد من كتابة بريدك، مثل name@example.com' : r.err === 'full' ? 'اكتمل استقبال المشتركين لهذا اليوم. عُد إلينا غدًا..' : 'لم يصلنا بريدك. تأكد من اتصالك وجرّب بعد قليل.';
   });
 }
 // اقتراحات القراء: تنكتب في القاعدة، وما يقدر يقراها إلا الكاتبتان
@@ -155,11 +189,11 @@ const say = document.getElementById('askSay');
 document.getElementById('askForm').addEventListener('submit', async e => {
   e.preventDefault();
   const t = document.getElementById('askText'), n = document.getElementById('askName'), b = e.target.querySelector('button'), text = t.value.trim();
-  if (text.length < 3) { say.textContent = 'اكتبوا الاقتراح أول.'; return t.focus(); }
-  if (text.length > 50000) { say.textContent = 'النص أطول من اللي نقدر نستقبله مرة وحدة. قسّموه على اقتراحين.'; return t.focus(); } // سقف أمان فقط
+  if (text.length < 3) { say.textContent = 'اكتب اقتراحك أولًا.'; return t.focus(); }
+  if (text.length > 50000) { say.textContent = 'النص أطول مما نستقبله دفعةً واحدة. قسّمه على اقتراحين.'; return t.focus(); } // سقف أمان فقط
   let last = 0; try { last = +localStorage.getItem('shadharat:asked') || 0; } catch {}
-  if (Date.now() - last < 20000) { say.textContent = 'وصلنا اقتراحكم قبل لحظات. انتظروا شوي وأرسلوا الثاني.'; return; }
-  if (document.getElementById('askSite').value) { say.textContent = 'وصل اقتراحكم، شكرًا لكم.'; return; }
+  if (Date.now() - last < 20000) { say.textContent = 'وصلنا اقتراحك قبل لحظات. انتظر قليلًا ثم أرسل الثاني.'; return; }
+  if (document.getElementById('askSite').value) { say.textContent = 'وصل اقتراحك، شكرًا لك..'; return; }
   b.disabled = true; say.textContent = 'نرسله…';
   try {
     // لكل يوم ١٠٠ خانة فقط، والقاعدة نفسها ترفض الزيادة، فما يقدر أحد يغرق الموقع
@@ -167,10 +201,25 @@ document.getElementById('askForm').addEventListener('submit', async e => {
     for (let k = 0; k < 8 && !r?.ok; k++) { const id = `${day}-${(first + k * 37) % 100}`; r = await fetch(ROOT + ':commit' + KEY, { method: 'POST', body: JSON.stringify({ writes: [{ update: { name: `projects/${FIREBASE.projectId}/databases/(default)/documents/suggest/${id}`, fields: { text: { stringValue: text }, name: { stringValue: n.value.trim().slice(0, 60) } } }, updateTransforms: [{ fieldPath: 'sent', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) }); if (![200, 403, 409].includes(r.status)) break; }
     if (!r.ok) throw r.status;
     try { localStorage.setItem('shadharat:asked', Date.now()); } catch {}
-    t.value = ''; say.textContent = 'وصل اقتراحكم، شكرًا لكم.';
-  } catch { say.textContent = 'ما وصل الاقتراح. تأكدوا من الاتصال وجرّبوا بعد شوي، وكلامكم باقي مكانه.'; }
+    t.value = ''; say.textContent = 'وصل اقتراحك، شكرًا لك..';
+  } catch { say.textContent = 'لم يصل اقتراحك. تأكد من اتصالك وجرّب بعد قليل، وكلامك باقٍ مكانه.'; }
   b.disabled = false;
 });
+// معاينة صفحة «شكل المدونة»: التعديل يوصل من موقعكما نفسه فقط، والضغط على أي كلام يفتح خانته
+if (PV) {
+  document.body.classList.add('pv'); let was = '';
+  addEventListener('message', e => {
+    if (e.source !== parent || e.origin !== location.origin || !e.data) return;
+    if (e.data.theme) document.documentElement.dataset.theme = e.data.theme === 'dark' ? 'dark' : 'light';
+    if (e.data.go != null) { history.replaceState(null, '', '/blog' + (/^[\w-]{1,60}$/.test(e.data.go) ? '/' + e.data.go : '') + '?preview'); was = ''; }
+    if (e.data.site) C = siteClean(e.data.site);
+    const now = JSON.stringify([C.pin, C.when, C.read, C.joinGo, C.joinOn, C.lead, C.shelf, C.subs, C.mins, C.share, C.allBtn, C.prev, C.next, C.kitabhUrl, C.name, Object.entries(C).filter(x => x[0].startsWith('about'))]);
+    if (now !== was) { const go = e.data.go != null; was = now; show(go); } else dressUp();
+    if (e.data.at) document.querySelector(`[data-k="${CSS.escape(e.data.at)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+  document.addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; e.preventDefault(); e.stopImmediatePropagation(); parent.postMessage({ edit: k }, location.origin); }, true);
+  parent.postMessage({ ready: 1 }, location.origin);
+}
 addEventListener('popstate', () => show()); addEventListener('hashchange', () => letter());
-show();
+dressUp(); if (!PV) show();
 })();

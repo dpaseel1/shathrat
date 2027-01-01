@@ -12,13 +12,16 @@ const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل �
 S.archive = new Map(); // يتحمّل أول ما تنفتح صفحته، عشان الموقع يفتح بسرعة
 S.suggest = new Map(); // اقتراحات القراء من المدونة
 const pend = {};                                                // تعديلات ما انحفظت بعد
-const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار'], ['asks', 'اقتراحات القرّاء'], ['archive', 'الأرشيف'], ['stats', 'الإحصائيات']];
+const TABS = [['home', 'الرئيسية', 'M3 9l7-6 7 6v8h-5v-5H8v5H3z'], ['write', 'الكتابة', 'M4 16l1-4 8.500-8.500 3 3L8 15zM11.500 5.500l3 3'], ['images', 'الشذرات والصور', 'M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4'], ['publish', 'النشر', 'M17 3L2.500 9l5 2.500L10 17zM7.500 11.500L17 3'], ['ideas', 'بنك الأفكار', 'M5 3h10v14l-5-4-5 4z'], ['asks', 'اقتراحات القرّاء', 'M3 4h14v10H9l-4 3v-3H3z'], ['archive', 'الأرشيف', 'M3 4h14v4H3zM4 8v9h12V8M8 11h4'], ['look', 'شكل المدونة', 'M3 4h14v12H3zM3 8h14M8 8v8'], ['stats', 'الإحصائيات', 'M4 17v-6M10 17V4M16 17V9']];
+// القائمة مجموعات، مثل لوحات التحرير: العدد اللي بين أيدينا، ثم خزانة الأفكار، ثم المدونة
+const GROUPS = [['', ['home']], ['العدد', ['write', 'images', 'publish']], ['الخزانة', ['ideas', 'asks', 'archive']], ['المدونة', ['look', 'stats']]];
+const ISSUE_TABS = ['write', 'images', 'publish'];
 const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
 const PLAT = [['kitabh', 'كتابة'], ['substack', 'سبستاك'], ['insta', 'انستغرام']];
 let db, user, downloads, room, uid = 'me', names = {}, peers = [], loaded = false, readOnly = false;
 let cur = ls.get('issue'), pick = 'cover', size = SIZES[ls.get('size')] ? ls.get('size') : '3x4';
 let seenTab = '';
-const tab = () => TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'write';
+const tab = () => TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'home';
 
 // ---------- البيانات ----------
 const get = (c, id) => { const a = S[c].get(id), b = pend[c + '/' + id]; return a || b ? { ...a, ...b, id } : null; };
@@ -111,6 +114,7 @@ function signature() {
     startOf(issue()), t === 'write' && [ls.get('wide'), all('remarks').filter(r => r.issue === cur).map(r => [r.id, r.state, r.to, r.text]), allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf, c.photo?.length]), sheets().map(s => s.id)],
     t === 'publish' && [mailS, arcOn, get('archive', 'n' + cur)?.pub, allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
+    t === 'home' && [statS && [statS.people?.length, statS.days], arcOn, ideasOf(false).length, issues().map(i => [i.id, i.pub, sheetState(i.id), get('archive', 'n' + i.id)?.pub])],
     t === 'stats' && [statS, statFind, statNew, arcOn],
     t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at, a.pub])],
     readerAsks().length, t === 'asks' && readerAsks().map(x => x.id), (t === 'ideas' || t === 'asks') && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
@@ -125,15 +129,16 @@ function rebuild() {
   const ed = main.querySelector('.page[data-rich]'), sel = getSelection(), at = ed && ed.contains(sel.anchorNode) ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null, held = a === ed;
   const list = issues();
   if (loaded && !get('issues', cur)?.at || get('issues', cur)?.gone) cur = list[0]?.id || null;
-  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" aria-selected="${tab() === k}" data-go="${k}">${n}${k === 'asks' && readerAsks().length ? ` <small class="dot">${ar(readerAsks().length)}</small>` : ''}</button>`).join('');
-  if (seenTab !== tab()) { // التبويب المفتوح يبان كامل على الجوال
-    seenTab = tab(); const n = $('#tabs'), a = n.getBoundingClientRect(), b = n.querySelector('[aria-selected=true]').getBoundingClientRect();
-    n.scrollLeft += b.left + b.width / 2 - a.left - a.width / 2;
-  }
-  $('#list').innerHTML = list.map(i => `<button data-issue="${esc(i.id)}" aria-current="${i.id === cur}"><span class="h">${esc(i.topic || 'عدد بلا عنوان')}</span><small>${esc(nice(i.date))}</small></button>`).join('');
+  $('#tabs').innerHTML = GROUPS.map(([g, ks]) => `<div>${g ? `<p>${g}</p>` : ''}${ks.map(k => { const [, n, d] = TABS.find(t => t[0] === k); return `<button ${tab() === k ? 'aria-current="page"' : ''} data-go="${k}">${ico(d)}<span>${n}</span>${k === 'asks' && readerAsks().length ? `<small class="dot">${ar(readerAsks().length)}</small>` : ''}</button>`; }).join('')}</div>`).join('');
+  $('#where').textContent = TABS.find(t => t[0] === tab())[1];
+  $('#issueBox').hidden = !ISSUE_TABS.includes(tab()) || !list.length;
+  $('#issuePick').innerHTML = list.map(i => `<option value="${esc(i.id)}" ${i.id === cur ? 'selected' : ''}>${esc(i.topic || 'عدد بلا عنوان')}، ${esc(nice(i.date))}</option>`).join('');
+  if (seenTab !== tab()) { seenTab = tab(); menu(false); }
+  document.body.classList.toggle('looking', tab() === 'look');
   if (!loaded) return;
   document.body.classList.toggle('wide', tab() === 'write' && ls.get('wide') === '1');
-  main.innerHTML = tab() === 'archive' ? archiveView() : tab() === 'ideas' ? ideasView() : tab() === 'asks' ? askedView() : tab() === 'stats' ? statsView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
+  if (tab() === 'look') { if (!main.querySelector('.look')) lookOpen(); return refresh(); } // المحرر يرسم نفسه، عشان المعاينة ما تنعاد مع كل تحديث
+  main.innerHTML = tab() === 'home' ? homeView() : tab() === 'archive' ? archiveView() : tab() === 'ideas' ? ideasView() : tab() === 'asks' ? askedView() : tab() === 'stats' ? statsView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
   const nu = main.querySelector('.page[data-rich]');
   if (ed && nu && ed.dataset.rich === nu.dataset.rich) { ed.contentEditable = nu.contentEditable; nu.replaceWith(ed); if (held) { ed.focus({ preventScroll: true }); if (at) getSelection().setBaseAndExtent(...at); } } // المحرر نفسه يبقى عشان المؤشر ما ينقز
   loose.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
@@ -160,9 +165,9 @@ function refresh() {
   main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة ${ar(Math.max(1, Math.round(n / 180)))} د` : ''; });
   presence(); paint(); openSuggest();
   if (tab() === 'images' && cur) preview();
-  if (['archive', 'publish', 'stats'].includes(tab())) openArchive();
+  if (['archive', 'publish', 'stats', 'home', 'look'].includes(tab())) openArchive();
   if (tab() === 'publish') mailStatus();
-  if (tab() === 'stats') statsLoad();
+  if (tab() === 'stats' || tab() === 'home') statsLoad();
   if (tab() === 'archive') loadShots();
 }
 const htmlOf = s => s?.html ?? (s?.text ? richFrom(s.text) : '');
@@ -445,16 +450,16 @@ async function statsLoad(force) {
   if (!mail || (!force && Date.now() - statAt < 60000)) return;
   statAt = Date.now();
   try { const r = await mail.call('stats'); statS = r.ok ? r : { err: 1 }; } catch { statS = { err: 1 }; }
-  if (tab() === 'stats') draw();
+  if (tab() === 'stats' || tab() === 'home') draw();
 }
 const lastDays = n => Array.from({ length: n }, (_, i) => new Date(Date.now() + 108e5 - (n - 1 - i) * 864e5).toISOString().slice(0, 10)); // بتوقيت الرياض
 function statsView() {
-  const m = statS, wrap = t => `<div class="wrap stats"><h2 class="sec">الإحصائيات</h2>${t}</div>`;
+  const m = statS, wrap = t => `<div class="wrap stats">${t}</div>`;
   if (!mail) return wrap('<p>الإحصائيات تشتغل من الموقع المنشور.</p>');
   if (!m) return wrap('<p>نجمع الأرقام…</p>');
   if (m.err) return wrap('<p>ما قدرنا نوصل للأرقام الآن.</p><p><button data-act="statFresh">جرّبي مرة ثانية</button></p>');
   const days = lastDays(30).map(d => [d, ...(m.days[d.slice(0, 7)]?.[d.slice(8)] || [0, 0, 0])]), sum = k => days.reduce((a, d) => a + d[k], 0), top = Math.max(1, ...days.map(d => d[1]));
-  const name = id => get('archive', id)?.title || 'عدد محذوف', pages = Object.entries(m.pages).sort((a, b) => b[1][0] - a[1][0]).slice(0, 10);
+  const name = id => id === 'about' ? 'سيرة المِحبرة' : get('archive', id)?.title || 'عدد محذوف', pages = Object.entries(m.pages).sort((a, b) => b[1][0] - a[1][0]).slice(0, 10);
   const tip = d => `${nice(d[0])}: ${ar(d[1])} زيارة، ${ar(d[2])} زائر، ${ar(d[3])} من البريد`, q = statFind.trim().toLowerCase(), who = m.people.filter(p => !q || p[0].includes(q)).sort((a, b) => b[1] - a[1]);
   return wrap(`<dl class="nums">${[['المشتركون', m.people.length], ['الزيارات', sum(1)], ['الزوّار', sum(2)], ['دخلوا من البريد', sum(3)], ['ألغوا الاشتراك', m.gone]].map(([n, v]) => `<div><dt>${n}</dt><dd>${ar(v)}</dd></div>`).join('')}</dl>
   <p class="tag">الزيارات والزوّار والبريد لآخر ٣٠ يوم، وما تنحسب زياراتكم أنتما. <button class="quiet" data-act="statFresh">حدّثي الأرقام</button></p>
@@ -520,6 +525,116 @@ function ideasView() {
   <div class="ideas">${l.map(ideaCard).join('')}</div></div>`;
 }
 
+// ---------- الرئيسية ----------
+const sheetState = id => all('sheets').filter(s => s.issue === id).map(s => [s.by, !!s.done, !!s.text]);
+function homeView() {
+  const i = issue(), list = issues(), m = statS?.ok ? statS : null, pen = penOf(uid), asks = readerAsks().length, ideas = ideasOf(false).length;
+  const st = sheetState(cur), me = st.find(s => s[0] === uid), she = st.find(s => s[0] !== uid), live = get('archive', 'n' + cur)?.pub;
+  const imgs = all('cards').filter(c => c.issue === cur && c.ok).length;
+  let first = true; const step = (k, done, t, d, b) => { const main = !done && first; if (main) first = false; return `<li class="${done ? 'done' : ''}"><div><b>${t}</b><small>${d}</small></div><button ${main ? 'class="main"' : ''} data-go="${k}">${b}</button></li>`; };
+  const sum = k => m ? lastDays(30).reduce((a, d) => a + (m.days[d.slice(0, 7)]?.[d.slice(8)]?.[k] || 0), 0) : null;
+  const tile = (go, n, v, t) => `<button class="tile" data-go="${go}"><span>${n}</span><strong>${v == null ? '…' : ar(v)}</strong><small>${t}</small></button>`;
+  const both = me?.[1] && she?.[1];
+  return `<div class="wrap home"><header class="hi"><div><h1>أهلًا${pen ? ` ${esc(pen)}` : ' بك'}</h1><p>${esc(hijri(today()))}</p></div><a class="btn" href="/blog" target="_blank">افتحي المدونة</a></header>
+  ${i ? `<section class="now"><div class="what"><p>العدد اللي بين أيديكما</p><h2>${esc(i.topic || 'عدد بلا عنوان')}</h2>${opener(i) ? `<p class="open">${esc(opener(i))}</p>` : ''}<small>${esc(nice(i.date))}</small></div>
+    <ol>${step('write', both, 'الكتابة', `${me?.[1] ? 'نصّك مكتمل' : me?.[2] ? 'نصّك مسودة' : 'ما بدأتِ نصّك'}، و${she?.[1] ? 'نصّ صديقتك مكتمل' : she ? 'صديقتك لسا تكتب' : 'صديقتك ما بدأت'}`, me?.[1] ? 'افتحيها' : 'كمّلي الكتابة')}${step('images', imgs > 0, 'الشذرات والصور', imgs ? `${ar(imgs)} معتمدة` : 'بطاقات السوشل ميديا وغلاف العدد', 'افتحيها')}${step('publish', live, 'النشر', live ? 'منشور في المدونة' : 'المدونة والمنصات ورسالة البريد', live ? 'افتحيه' : 'روحي للنشر')}</ol></section>` : `<section class="now"><div class="what"><h2>من هنا يبدأ العدد</h2><p>اختاروا بيت شعر أو موضوع أو سؤال، ثم كل وحدة تكتب في ورقتها.</p></div><button class="main" data-act="new">ابدئي أول عدد</button></section>`}
+  <div class="tiles">${mail ? tile('stats', 'المشتركون', m?.people.length, 'في نشرة البريد') + tile('stats', 'الزيارات', sum(0), 'آخر ٣٠ يوم') : ''}${tile('asks', 'اقتراحات القرّاء', asks, asks ? 'تنتظر ردّك' : 'ما فيه جديد')}${tile('ideas', 'بنك الأفكار', ideas, 'فكرة محفوظة')}</div>
+  ${list.length ? `<section><h2 class="sec">الأعداد في الدفتر</h2><ul class="lines">${list.map(x => { const s = sheetState(x.id), pub = get('archive', 'n' + x.id)?.pub; return `<li><button data-issue="${esc(x.id)}"><b>${esc(x.topic || 'عدد بلا عنوان')}</b><small>${esc(nice(x.date))}</small><span class="pill ${pub ? 'on' : ''}">${pub ? 'منشور' : s.length > 1 && s.every(y => y[1]) ? 'جاهز للنشر' : 'قيد الكتابة'}</span></button></li>`; }).join('')}</ul></section>` : ''}</div>`;
+}
+
+// ---------- شكل المدونة: كل شي من الهيدر للفوتر، ومعاينة حيّة جنبه ----------
+const PARTNAMES = { motto: 'العبارة', shelf: 'الأعداد السابقة', join: 'الاشتراك بالبريد', ask: 'الاقتراحات' };
+let look = null, lookWas = '', lookAt = 0, lookPage = '', lookPhone = false, lookNight = false, lookSure = false, lookOne = 'head';
+const lookDirty = () => look && JSON.stringify(look) !== lookWas;
+const lookKeep = () => { ls.set('look', lookDirty() ? JSON.stringify({ at: lookAt, site: look }) : ''); lookBar(); };
+function lookFrame(more = {}) { main.querySelector('.look iframe')?.contentWindow?.postMessage({ site: look, theme: lookNight ? 'dark' : 'light', ...more }, location.origin); }
+async function lookOpen() {
+  main.innerHTML = '<div class="look"><div class="wrap"><p>نفتح شكل المدونة…</p></div></div>';
+  if (!look || !lookDirty()) {
+    let d; try { d = await db?.get('shots/site'); } catch { return main.querySelector('.look').innerHTML = '<div class="wrap"><p>ما قدرنا نفتح شكل المدونة. تأكدي من الإنترنت وحدّثي الصفحة.</p></div>'; }
+    let j = {}; try { j = JSON.parse(d?.json || '{}'); } catch {}
+    look = siteClean(j); lookWas = JSON.stringify(look); lookAt = d?.at || 0;
+    try { const k = JSON.parse(ls.get('look') || 'null'); if (k) { look = siteClean(k.site); lookAt = k.at; } } catch {}
+  }
+  if (tab() === 'look') lookDraw();
+}
+function lookField([k, n, t, , lim]) {
+  const v = look[k], a = `id="lk-${k}" data-lk="${k}"`;
+  if (t === 'bool') return `<label class="check"><input ${a} type="checkbox" ${v ? 'checked' : ''}>${n}</label>`;
+  if (t === 'color') return `<label class="col"><input ${a} type="color" value="${v}"><span>${n}</span></label>`;
+  if (t === 'range') return `<label>${n}<span class="rng"><input ${a} type="range" min="${lim[0]}" max="${lim[1]}" value="${v}"><output>${ar(v)}</output></span></label>`;
+  if (t === 'issue') return `<label>${n}<select ${a}></select></label>`;
+  if (t === 'area' || t === 'long') return `<label>${n}<textarea ${a} rows="${t === 'long' ? 9 : 3}">${esc(v)}</textarea></label>`;
+  return `<label>${n}<input ${a} type="text" value="${esc(v)}" ${t === 'url' ? 'dir="ltr"' : ''} autocomplete="off"></label>`;
+}
+const lookOrder = () => look.order.map((k, i) => `<li><span>${PARTNAMES[k]}</span><button type="button" data-act="lookUp" data-id="${k}" aria-label="ارفعي ${PARTNAMES[k]}" ${i ? '' : 'disabled'}>${ico('M10 16V4M5 9l5-5 5 5')}</button><button type="button" data-act="lookDown" data-id="${k}" aria-label="نزّلي ${PARTNAMES[k]}" ${i < look.order.length - 1 ? '' : 'disabled'}>${ico('M10 4v12M5 11l5 5 5-5')}</button></li>`).join('');
+function lookDraw() {
+  main.innerHTML = `<div class="look"><div class="desk"><div class="lookbar"><span role="status" id="lookSay"></span><div class="row"><button class="quiet" data-act="lookUndo">تجاهلي التعديلات</button><button class="main" data-act="lookSave">انشري التعديلات</button></div></div>
+    <p class="tag">عدّلي هنا، أو اضغطي أي كلام في المعاينة ويفتح لك مكانه. ما يتغيّر شي عند القرّاء لين تنشرين.</p>
+    ${SITE_PARTS.map(([k, n, fs]) => `<details name="look" data-part="${k}" ${lookOne === k ? 'open' : ''}><summary>${n}</summary><div class="form ${k === 'ink' ? 'inks' : ''}">${fs.map(lookField).join('')}${k === 'ink' ? '<p class="tag" id="lookInk" role="status"></p>' : ''}${k === 'join' && !window.MAIL_OPEN ? '<p class="tag">مخفي عن القرّاء لين تعتمدان فتح الاشتراك. تشوفانه هنا بالمعاينة فقط.</p>' : ''}${k === 'hello' ? `<p class="tag">توصل مرة وحدة، أول ما يأكّد المشترك اشتراكه.${window.MAIL_OPEN ? '' : ' الإرسال للمشتركين مقفل الآن، وزر التجربة يرسل لك وحدك.'}</p><button type="button" data-act="lookHello">أرسليها لي تجربة</button>` : ''}<button type="button" class="quiet" data-act="lookBase" data-id="${k}">رجّعي هذا القسم للأصل</button></div></details>`).join('')}
+    <details name="look" data-part="order" ${lookOne === 'order' ? 'open' : ''}><summary>ترتيب الصفحة</summary><ol class="order">${lookOrder()}</ol></details>
+    <details name="look" data-part="back"><summary>النسخة السابقة</summary><div class="form"><p class="tag">إذا ما عجبكم آخر نشر، ترجع المدونة للشكل اللي قبله.</p><button type="button" data-act="lookBack">افتحي النسخة السابقة</button></div></details></div>
+  <div class="stage"><div class="lookbar"><select id="lookPage" aria-label="الصفحة المعروضة"></select><div class="row"><button data-act="lookPhone" aria-pressed="${lookPhone}">جوال</button><button data-act="lookNight" aria-pressed="${lookNight}">غامق</button></div></div><div class="glass"><iframe title="معاينة المدونة" src="/blog?preview"></iframe></div></div></div>`;
+  lookIssues(); lookBar(); lookInk(); lookFit(); new ResizeObserver(lookFit).observe(main.querySelector('.glass'));
+}
+function lookIssues() {
+  if (!look || !main.querySelector('.stage')) return;
+  const l = all('archive').filter(a => a.pub && BLOGGED.has(a.type)).sort((a, b) => (b.date || '').localeCompare(a.date || '')), o = a => `<option value="${esc(a.id)}">${esc(a.title)}</option>`;
+  const pin = $('#lk-pin'), page = $('#lookPage');
+  pin.innerHTML = '<option value="">آخر عدد دائمًا</option>' + l.map(o).join(''); pin.value = look.pin;
+  page.innerHTML = '<option value="">الصفحة الرئيسية</option><option value="about">سيرة المِحبرة</option>' + l.map(a => `<option value="${esc(a.id)}">عدد: ${esc(a.title)}</option>`).join(''); page.value = lookPage;
+}
+function lookBar() {
+  const s = $('#lookSay'); if (!s) return; const d = lookDirty();
+  s.textContent = d ? 'تعديلات ما انتشرت' : 'كل شي منشور'; main.querySelector('[data-act=lookSave]').disabled = !d || readOnly; main.querySelector('[data-act=lookUndo]').hidden = !d;
+}
+function lookFit() { // شاشة كمبيوتر كاملة تتصغّر لين تدخل في المكان
+  const g = main.querySelector('.glass'), f = g?.firstElementChild; if (!f || !g.clientWidth) return;
+  const w = lookPhone ? 390 : 1280, k = Math.min(1, g.clientWidth / w); f.style.cssText = `width:${w}px;height:${g.clientHeight / k}px;scale:${k};left:${(g.clientWidth - w * k) / 2}px`;
+}
+// كلام ما ينقرأ على خلفيته: ننبّه قبل النشر
+function lookInk() {
+  const p = $('#lookInk'); if (!p) return;
+  const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+  const far = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); }, L = look;
+  const bad = [['كلام الواجهة', L.cream, L.c1], ['كلام الواجهة', L.cream, L.c3], ['الكلام في الفاتح', L.dayInk, L.dayBg], ['العناوين في الفاتح', L.dayRed, L.dayBg], ['الكلام في الغامق', L.nightInk, L.nightBg], ['العناوين في الغامق', L.nightRed, L.nightBg]].filter(x => far(x[1], x[2]) < 4.5).map(x => x[0]);
+  p.textContent = bad.length ? `انتبهي: ${[...new Set(bad)].join('، ')} قريب من لون خلفيته، وممكن ما ينقرأ.` : 'كل الكلام واضح على خلفيته.';
+}
+function lookEdit(e) {
+  const k = e.dataset.lk, v = e.type === 'checkbox' ? e.checked : e.type === 'range' ? +e.value : e.value;
+  if (k.endsWith('Url') && v && !/^https:\/\/[^\s"'<>]+$/.test(v)) { e.setCustomValidity('الرابط يبدأ بـ https://'); return e.reportValidity(); }
+  e.setCustomValidity(''); look[k] = v; if (e.type === 'range') e.nextElementSibling.textContent = ar(v);
+  lookSure = false; lookKeep(); lookInk(); lookFrame();
+}
+function lookMove(k, by) { const o = look.order, i = o.indexOf(k); [o[i], o[i + by]] = [o[i + by], o[i]]; main.querySelector('.order').innerHTML = lookOrder(); lookKeep(); lookFrame(); }
+async function lookSave() {
+  let old; try { old = await db.get('shots/site'); } catch { return toast('ما انتشر. تأكدي من الإنترنت وجرّبي مرة ثانية.'); }
+  if ((old?.at || 0) > lookAt && !lookSure) { lookSure = true; return toast('صديقتك نشرت تعديلات بعد ما فتحتِ الصفحة. إذا ضغطتِ النشر مرة ثانية يغلب تعديلك تعديلها.'); }
+  sync('يُنشر…');
+  try {
+    if (old?.json) await db.doc('shots/site-prev').set({ pub: false, json: old.json, at: Date.now() });
+    const at = Date.now(); await db.doc('shots/site').set({ pub: true, json: JSON.stringify(look), at, by: uid });
+    lookAt = at; lookWas = JSON.stringify(look); lookSure = false; lookKeep(); sync(''); toast('انتشر الشكل الجديد في المدونة');
+  } catch { sync(''); toast('ما انتشر. تأكدي من الإنترنت وجرّبي مرة ثانية.'); }
+}
+async function lookBack() {
+  let d; try { d = await db.get('shots/site-prev'); } catch { return toast('ما قدرنا نفتحها. تأكدي من الإنترنت.'); }
+  if (!d?.json) return toast('ما فيه نسخة سابقة بعد');
+  look = siteClean(JSON.parse(d.json)); lookDraw(); lookKeep(); toast('هذي النسخة السابقة. انشريها إذا تبينها ترجع للقرّاء.');
+}
+async function lookHello() {
+  if (!mail) return toast('الإرسال يشتغل من الموقع المنشور');
+  toast('نرسلها…'); let r; try { r = await mail.call('hello', { w: Object.fromEntries(Object.entries(look).filter(x => x[0].startsWith('hello'))) }); } catch { r = {}; }
+  toast(r.ok ? `وصلت إلى ${r.to}` : r.err === 'full' ? 'انتهى حد جيميل اليوم. جرّبي بكرة.' : 'انقطع الاتصال وما تأكدنا. شوفي بريدك قبل ما تعيدين.');
+}
+addEventListener('message', e => {
+  const fr = main.querySelector('.look iframe'); if (!fr || e.source !== fr.contentWindow || e.origin !== location.origin) return;
+  if (e.data?.ready) return lookFrame({ go: lookPage });
+  const k = e.data?.edit, part = SITE_PARTS.find(p => p[2].some(x => x[0] === k)); if (!part) return;
+  lookOne = part[0]; main.querySelectorAll('.desk details').forEach(d => { d.open = d.dataset.part === part[0]; });
+  const i = $('#lk-' + k); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true });
+});
+
 // ---------- الأرشيف ----------
 const ATYPES = { essay: 'مقال', issue: 'عدد', athar: 'أثر', jathwa: 'جِذوة', wamda: 'ومضة', mazeed: 'مَزيد الجُمعة' };
 const BLOGGED = new Set(['essay', 'issue']); // اللي ينعرض في المدونة العامة
@@ -530,7 +645,7 @@ function openArchive() {
   db.collection('archive').onSnapshot(s => {
     S.archive = new Map(s.docs.map(d => [d.id, d.data()]));
     if (!s.metadata.fromCache || s.docs.length) arcOn = 'on';
-    if (['archive', 'publish', 'stats'].includes(tab())) draw();
+    if (['archive', 'publish', 'stats', 'home'].includes(tab())) draw(); if (tab() === 'look') lookIssues();
   }, () => { arcOn = 'bad'; if (tab() === 'archive') draw(); });
 }
 // القديم المحفوظ + أعداد الموقع اللي انعلّم إنها نزلت
@@ -689,6 +804,11 @@ const ACT = {
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
   askKeep(id) { const x = get('suggest', id); edit('ideas', rid(), { topic: '', idea: x.text, sadr: '', ajz: '', poet: '', from: x.name || 'بدون اسم', by: uid, first: Date.now(), love: {} }); edit('suggest', id, { gone: true }); draw(true); toast('احتفظنا بالاقتراح'); },
   statFresh: () => statsLoad(true), statRead: () => statRead($('#statText').value), statAdd: statSave, statNo: () => { statNew = null; }, statDel,
+  lookUp: id => lookMove(id, -1), lookDown: id => lookMove(id, 1), lookSave, lookBack, lookHello,
+  lookUndo() { look = null; ls.set('look', ''); lookOpen(); },
+  lookBase(id) { const d = siteClean(); SITE_PARTS.find(p => p[0] === id)[2].forEach(x => { look[x[0]] = d[x[0]]; }); lookOne = id; lookDraw(); lookKeep(); },
+  lookPhone() { lookPhone = !lookPhone; main.querySelector('[data-act=lookPhone]').setAttribute('aria-pressed', lookPhone); lookFit(); },
+  lookNight() { lookNight = !lookNight; main.querySelector('[data-act=lookNight]').setAttribute('aria-pressed', lookNight); lookFrame(); },
   askDrop: id => drop('suggest', id, 'انحذف الاقتراح'),
   love: id => edit('ideas', id, { love: { ...get('ideas', id).love, [uid]: !get('ideas', id).love?.[uid] } }),
   use(id) { const i = get('ideas', id); newIssue({ kind: i.sadr || i.ajz ? 'bayt' : 'topic', idea: i.idea || '', topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
@@ -703,6 +823,11 @@ const ACT = {
   packAll() { const l = items().filter(filled); return l.length ? pack(l, stamp()) : toast('ما فيه نصوص جاهزة بعد'); },
 };
 $('#new').onclick = () => newIssue();
+function menu(on) { document.body.classList.toggle('menu', on); $('#burger').setAttribute('aria-expanded', on); if (on) requestAnimationFrame(() => $('#tabs button').focus()); }
+$('#burger').onclick = () => menu(!document.body.classList.contains('menu'));
+$('#shade').onclick = () => menu(false);
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('menu')) { menu(false); $('#burger').focus(); } });
+$('#issuePick').onchange = e => { flushAll(); open(e.target.value); tell({ issue: cur }); draw(true); };
 $('#shot button').onclick = () => $('#shot').close();
 document.addEventListener('mousedown', e => { if (e.target.closest('#selbar')) e.preventDefault(); });
 let selT;
@@ -714,7 +839,7 @@ document.addEventListener('click', async e => {
   if (b.dataset.rt) { const m = richRun(b.dataset.rt); if (m) toast(m); return; }
   const { go, act, id, pick: p, issue: i } = b.dataset;
   if (go) location.hash = go;
-  else if (i) { flushAll(); open(i); if (tab() === 'ideas' || tab() === 'asks') location.hash = 'write'; tell({ issue: i }); draw(true); }
+  else if (i) { flushAll(); open(i); if (!ISSUE_TABS.includes(tab())) location.hash = 'write'; tell({ issue: i }); draw(true); }
   else if (p) { pick = p; draw(true); }
   else if (act) { b.disabled = act === 'packAll' || act === 'saveAll'; try { await ACT[act](id); } finally { b.disabled = false; } draw(); }
 });
@@ -732,6 +857,7 @@ document.addEventListener('submit', e => {
   draw(true);
 });
 document.addEventListener('input', e => {
+  if (e.target.dataset?.lk) return lookEdit(e.target);
   if (e.target.id === 'statFind') { statFind = e.target.value; return draw(); }
   if (e.target.id === 'arcFind') { arcFind = e.target.value; return draw(); }
   const w = e.target.closest?.('[data-rich]');
@@ -747,6 +873,7 @@ document.addEventListener('input', e => {
 });
 for (const ev of ['pointerover', 'focusin', 'click']) document.addEventListener(ev, e => { const b = e.target.closest?.('[data-tip]'); if (b) $('#statTip').textContent = b.dataset.tip; });
 document.addEventListener('change', e => {
+  if (e.target.id === 'lookPage') { lookPage = e.target.value; return lookFrame({ go: lookPage }); }
   if (e.target.id === 'statFile') { const f = e.target.files[0]; if (f) f.size > 5e6 ? toast('الملف كبير. اختاري ملف الإيميلات فقط.') : f.text().then(t => statRead(t, f.name)); return; }
   const hj = e.target.closest?.('.hj');
   if (hj) { const q = k => +hj.querySelector(`[data-h=${k}]`).value, i = hj.querySelector('input'); i.value = hijriIso(q('y'), q('m'), q('d')) || i.value; i.dispatchEvent(new Event('input', { bubbles: true })); return fillDates(); }
@@ -759,7 +886,7 @@ async function boot(hot = {}) {
   const slow = setTimeout(() => loaded || banner('الاتصال بطيء، لسا نحاول نفتح الدفتر…'), 10000);
   const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : null;
   use('downloads')?.then(d => downloads = d);
-  use('mail')?.then(m => { mail = m; if (tab() === 'publish') { mailStatus(); draw(true); } if (tab() === 'stats') { statsLoad(); draw(true); } });
+  use('mail')?.then(m => { mail = m; if (tab() === 'publish') { mailStatus(); draw(true); } if (tab() === 'stats' || tab() === 'home') { statsLoad(); draw(true); } });
   ls.set('writer', '1'); // زيارات الكاتبتين للمدونة ما تنحسب
   [db, user] = await Promise.all([use('db'), use('user')]);
   uid = (await user?.id()) || 'me';

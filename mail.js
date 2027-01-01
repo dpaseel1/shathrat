@@ -49,6 +49,8 @@ function mailBody(a, m) {
     if (l.length && l.every(t => t.length <= 95)) { q.style.cssText = 'margin:18px 0;padding:0;border:0;text-align:right' + (m.verse ? ';font-style:italic' : ''); q.querySelectorAll('p').forEach(p => { p.style.textAlign = 'right'; p.style.marginBottom = '6px'; }); }
     else { q.style.cssText = 'margin:18px 0;padding:0 16px 0 0;border:0;border-right:3px solid ' + m.d5; q.classList.add('ln'); }
   });
+  // أخف وزن للرسالة: الاتجاه يجي من الورقة نفسها، والتنسيق بدون فراغات. جيميل يخفي ذيل الرسالة إذا زاد حجمها عن ١٠٠ كيلوبايت
+  d.querySelectorAll('[dir=rtl]').forEach(e => e.removeAttribute('dir')); d.querySelectorAll('[style]').forEach(e => e.setAttribute('style', e.style.cssText.replace(/([:;,]) +/g, '$1').replace(/\b0px/g, '0').replace(/;$/, '')));
   return [d.innerHTML, inks.map((c, n) => `.i${n}{color:${c}!important}`).join('')];
 }
 // الورقة نفسها للعدد وللترحيب. الخلفية حولها بدون لون إلا إذا شغّلوها

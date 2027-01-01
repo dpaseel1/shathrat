@@ -155,24 +155,68 @@ const richFrom = t => (t || '').split('\n').map(l => `<div>${richEsc(l).replace(
 const ico = d => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const RB = (cmd, name, face) => `<button type="button" data-rt="${cmd}" title="${name}" aria-label="${name}">${face}</button>`;
 const RM = (id, name, face, body) => `<span class="menu"><button type="button" data-menu="${id}" title="${name}" aria-label="${name}" aria-expanded="false">${face}</button><span class="drop ${id}" hidden>${body}</span></span>`;
-const richBar = () => `<div class="fmt" role="toolbar" aria-label="تنسيق النص">
-  ${RM('face', 'خط الكتابة', 'الخط ▾', '<button type="button" data-face="hail">خط شذرات</button><button type="button" data-face="sakkal">صقال المجلة</button><label data-facefile hidden>الخط مو موجود في هذا الجهاز. اختاري ملفه مرة وحدة:<input type="file" accept=".ttf,.otf,.woff,.woff2" multiple></label><small data-facesay role="status">للكتابة فقط، والنشر دايم بخط شذرات.</small>')}
-  ${RM('style', 'نوع الفقرة', 'النمط ▾', RB('block:div', 'نص عادي', 'نص عادي') + RB('block:h2', 'عنوان', 'عنوان') + RB('block:h3', 'عنوان فرعي', 'عنوان فرعي') + RB('block:blockquote', 'اقتباس', 'اقتباس'))}
-  ${RM('size', 'حجم الخط', 'الحجم ▾', RB('fontSize:2', 'صغير', 'صغير') + RB('fontSize:3', 'عادي', 'عادي') + RB('fontSize:5', 'كبير', 'كبير') + RB('fontSize:6', 'كبير جدًا', 'كبير جدًا'))}
+// مرتّب زي ون نوت: القوائم بعناوينها، والأزرار اللي تنضغط كثير ظاهرة
+const RH = t => `<span class="h">${t}</span>`, RS = l => l.map(([c, n]) => RB(c, n, n)).join('');
+const richBar = () => `<div class="fmt" role="toolbar" aria-label="تنسيق النص"><div class="rb">
+  ${RM('face', 'الخط', 'الخط ▾', RH('الحجم') + RS([['fontSize:2', 'صغير'], ['fontSize:3', 'عادي'], ['fontSize:5', 'كبير'], ['fontSize:6', 'كبير جدًا']]) + RH('شكل الكلام') + RS([['strikeThrough', 'مشطوب'], ['superscript', 'نص مرتفع'], ['subscript', 'نص منخفض'], ['removeFormat', 'مسح التنسيق']]) + RH('خط الكتابة') + '<button type="button" data-face="hail">خط شذرات</button><button type="button" data-face="sakkal">صقال المجلة</button><label data-facefile hidden>الخط مو موجود في هذا الجهاز. اختاري ملفه مرة وحدة:<input type="file" accept=".ttf,.otf,.woff,.woff2" multiple></label><small data-facesay role="status">لعينك وقت الكتابة، والنشر بخط شذرات.</small>')}
+  ${RM('style', 'نوع الفقرة', 'الأنماط ▾', RB('block:div', 'نص عادي', 'نص عادي') + RB('block:h2', 'عنوان', 'عنوان') + RB('block:h3', 'عنوان فرعي', 'عنوان فرعي') + RB('block:blockquote', 'اقتباس', 'اقتباس'))}
+  ${RM('para', 'الفقرة', 'الفقرة ▾', RH('القوائم') + RS([['insertUnorderedList', 'قائمة نقطية'], ['insertOrderedList', 'قائمة مرقّمة']]) + RH('المحاذاة') + RS([['justifyRight', 'لليمين'], ['justifyCenter', 'توسيط'], ['justifyLeft', 'لليسار'], ['justifyFull', 'ضبط الطرفين']]) + RH('الإزاحة') + RS([['indent', 'زيادة'], ['outdent', 'تقليل']]))}
+  ${RM('words', 'إدراج', 'إدراج ▾', RB('insertText:ﷺ', 'صلى الله عليه وسلم. وتطلع لحالها إذا كتبتيها كاملة أو كتبتي (ص)', '<span class="saw">ﷺ</span>') + RH('كلمات تتبدّل بنفسها') + WORDS.map(([w, n]) => RB(`insertText:{${w}}`, n, n)).join(''))}
+  ${RM('mujam', 'مراجعة', 'مراجعة ▾', '<button type="button" data-spell>تدقيق إملائي</button>' + RH('المعجم') + '<label>الكلمة<input data-word placeholder="اكتبي كلمة" autocomplete="off"></label><button type="button" class="main" data-look="siwar">معاجم سِوار</button><button type="button" data-look="almaany">معجم المعاني</button>')}
+  </div><div class="rb">
+  ${RB('undo', 'تراجع', ico('M13 5l4 4l-4 4M17 9H8a4 4 0 0 0 0 8h2'))}${RB('redo', 'إعادة', ico('M7 5L3 9l4 4M3 9h9a4 4 0 0 1 0 8h-2'))}
+  <button type="button" data-brush title="نسخ التنسيق: حطّي المؤشر على كلام منسّق واضغطيه، ثم حدّدي الكلام الثاني. ضغطتين تخليه شغّال" aria-label="نسخ التنسيق" aria-pressed="false">${ico('M4 3h10v4H4zM14 5h3v5H9v3M7.500 13h3v4.500h-3z')}</button>
   ${RB('bold', 'غامق', '<b>غ</b>')}${RB('italic', 'مائل', '<i>م</i>')}${RB('underline', 'تحته خط', '<u>ت</u>')}
   ${RM('ink', 'لون الخط', '<span class="a">أ</span> ▾', INKS.map(([c, n]) => `<button type="button" class="sw" data-rt="foreColor:${c}" title="${n}" aria-label="لون ${n}" style="background:${c}"></button>`).join('') + RB('foreColor:', 'لون تلقائي', 'بدون لون') + '<label>لون ثاني<input type="color" data-pickink value="#c2413f"></label>')}
   ${RM('mark', 'تظليل', '<span class="m">أ</span> ▾', MARKS.map(([c, n]) => `<button type="button" class="sw" data-rt="backColor:${c}" title="${n}" aria-label="تظليل ${n}" style="background:${c}"></button>`).join('') + RB('backColor:', 'بدون تظليل', 'بدون تظليل'))}
   ${RM('link', 'رابط (Ctrl+K)', ico('M8.500 11.500a3.500 3.500 0 0 0 5 0l3-3a3.500 3.500 0 0 0-5-5l-1 1M11.500 8.500a3.500 3.500 0 0 0-5 0l-3 3a3.500 3.500 0 0 0 5 5l1-1'), '<label>الكلمة<input data-lktext placeholder="النص اللي يظهر" autocomplete="off"></label><label>الرابط<input data-lkurl dir="ltr" inputmode="url" placeholder="https://" autocomplete="off"></label><button type="button" class="main" data-lk="set">حفظ الرابط</button><button type="button" data-lk="open">افتحي الرابط</button><button type="button" data-lk="cut">إزالة الرابط</button>')}
-  ${RB('undo', 'تراجع', ico('M13 5l4 4l-4 4M17 9H8a4 4 0 0 0 0 8h2'))}${RB('redo', 'إعادة', ico('M7 5L3 9l4 4M3 9h9a4 4 0 0 1 0 8h-2'))}
-  ${RM('more', 'المزيد', '⋯', [['strikeThrough', 'مشطوب'], ['insertUnorderedList', 'قائمة نقطية'], ['insertOrderedList', 'قائمة مرقّمة'], ['justifyRight', 'محاذاة لليمين'], ['justifyCenter', 'توسيط'], ['justifyLeft', 'محاذاة لليسار'], ['justifyFull', 'ضبط الطرفين'], ['indent', 'زيادة الإزاحة'], ['outdent', 'تقليل الإزاحة'], ['superscript', 'نص مرتفع'], ['subscript', 'نص منخفض'], ['removeFormat', 'مسح التنسيق']].map(([c, n]) => RB(c, n, n)).join(''))}
-  ${RB('insertText:ﷺ', 'صلى الله عليه وسلم. وتطلع لحالها إذا كتبتيها كاملة أو كتبتي (ص)', '<span class="saw">ﷺ</span>')}
-  ${RM('words', 'كلمات تتبدّل بنفسها', 'الدوال ▾', WORDS.map(([w, n]) => RB(`insertText:{${w}}`, n, n)).join(''))}
-  ${RM('mujam', 'بحث في المعجم', 'معجم', '<label>الكلمة<input data-word placeholder="اكتبي كلمة" autocomplete="off"></label><button type="button" class="main" data-look="siwar">معاجم سِوار</button><button type="button" data-look="almaany">معجم المعاني</button>')}<button type="button" data-spell title="تدقيق إملائي">إملاء</button>
-</div>`;
+</div></div>`;
 
 const richEd = () => document.querySelector('.page[data-rich]');
 let richSel = null;
 const X = (c, v) => document.execCommand(c, false, v);
+function blockTo(ed, s, v) {
+  const q = s.anchorNode?.parentElement?.closest('blockquote');
+  if (q && ed.contains(q) && !isIndent(q)) { X('outdent'); if (v !== 'blockquote') X('formatBlock', v); } else X('formatBlock', v);
+}
+// ---------- نسخ التنسيق ----------
+let brush = null, paintT, paintTouch = false;
+const INLINE = [['bold', 'b,strong'], ['italic', 'i,em'], ['underline', 'u'], ['strikeThrough', 's,strike,del'], ['superscript', 'sup'], ['subscript', 'sub']];
+const blockAt = (ed, e) => { const h = e.closest('h2,h3'), q = e.closest('blockquote'); return h && ed.contains(h) ? h.tagName.toLowerCase() : q && ed.contains(q) && !isIndent(q) ? 'blockquote' : 'div'; };
+function paintSet(p) {
+  brush = p; document.body.classList.toggle('painting', !!p);
+  document.querySelectorAll('[data-brush]').forEach(b => b.setAttribute('aria-pressed', !!p));
+}
+function paintTake(keep) {
+  if (brush) return keep ? void (brush.keep = true) : paintSet(null);
+  const ed = richEd(), s = getSelection(); if (!ed) return;
+  if (!ed.contains(s.anchorNode) && richSel && ed.contains(richSel.a) && ed.contains(richSel.f)) s.setBaseAndExtent(richSel.a, richSel.ao, richSel.f, richSel.fo);
+  if (!s.rangeCount || !ed.contains(s.anchorNode)) return toast('حطّي المؤشر على الكلام المنسّق أول');
+  const g = s.getRangeAt(0); let n = g.startContainer; // أول حرف محدد هو اللي ينتسخ تنسيقه
+  if (!g.collapsed) { const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); for (let t; (t = w.nextNode());) if (t.data && g.intersectsNode(t) && !(t === g.startContainer && g.startOffset === t.length)) { n = t; break; } }
+  const e = n.nodeType === 1 ? n : n.parentElement, at = q => { const x = e.closest(q); return x && x !== ed && ed.contains(x) ? x : null; }, ink = at('font[color],[style*="--c"]');
+  paintSet({ on: INLINE.filter(([, q]) => at(q)).map(x => x[0]), ink: ink ? ink.style.getPropertyValue('--c').trim() || ink.getAttribute('color') : '', back: at('[style*="background-color"]')?.style.backgroundColor || '', size: at('font[size]')?.getAttribute('size') || '', block: blockAt(ed, e) });
+  s.collapseToEnd(); toast('حدّدي الكلام اللي تبينه بنفس التنسيق');
+}
+function paintPut() {
+  clearTimeout(paintT); const ed = richEd(), s = getSelection(); if (!brush || !ed || !s.rangeCount || !ed.contains(s.anchorNode) || !ed.contains(s.focusNode)) return;
+  if (s.isCollapsed) { // ضغطة على كلمة تكفي
+    const n = s.anchorNode; if (n.nodeType !== 3) return;
+    const a = /[\p{L}\p{M}\p{N}]*$/u.exec(n.data.slice(0, s.anchorOffset))[0].length, b = /^[\p{L}\p{M}\p{N}]*/u.exec(n.data.slice(s.anchorOffset))[0].length; if (!(a + b)) return;
+    s.setBaseAndExtent(n, s.anchorOffset - a, n, s.anchorOffset + b);
+  }
+  const p = brush; if (!p.keep) paintSet(null);
+  X('styleWithCSS', false); X('removeFormat');
+  const e = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement; if (blockAt(ed, e) !== p.block) blockTo(ed, s, p.block);
+  for (const c of p.on) if (!document.queryCommandState(c)) X(c);
+  if (p.size) X('fontSize', p.size); if (p.ink) X('foreColor', p.ink);
+  if (p.back) { X('styleWithCSS', true); X('backColor', p.back); X('styleWithCSS', false); }
+  ed.dispatchEvent(new Event('input', { bubbles: true })); richState();
+}
+document.addEventListener('pointerdown', e => { paintTouch = e.pointerType === 'touch'; });
+document.addEventListener('pointerup', e => { if (brush && !e.target.closest?.('.fmt')) setTimeout(paintPut, 30); });
+// بالجوال التحديد يتغيّر بالمقابض، فننتظر لين يثبت
+document.addEventListener('selectionchange', () => { if (!brush || !paintTouch) return; clearTimeout(paintT); paintT = setTimeout(() => { if (!getSelection().isCollapsed) paintPut(); }, 900); });
 function richRun(cmd) {
   const ed = richEd(); if (!ed) return;
   const s = getSelection();
@@ -180,9 +224,7 @@ function richRun(cmd) {
   const i = cmd.indexOf(':'), c = i < 0 ? cmd : cmd.slice(0, i), v = i < 0 ? null : cmd.slice(i + 1);
   X('styleWithCSS', false);
   if (c === 'block') {
-    const q = s.anchorNode?.parentElement?.closest('blockquote');
-    if (q && ed.contains(q) && !isIndent(q)) { X('outdent'); if (v !== 'blockquote') X('formatBlock', v); }
-    else X('formatBlock', v);
+    blockTo(ed, s, v);
   } else if (c === 'foreColor') {
     X('foreColor', v || '#010203');
     if (!v) ed.querySelectorAll('font[color="#010203"]').forEach(e => e.removeAttribute('color'));
@@ -257,13 +299,14 @@ document.addEventListener('click', e => {
   if (lk) { const err = richLink(lk.dataset.lk, box); if (err) { const i = box.querySelector('[data-lkurl]'); i.setCustomValidity(err); i.reportValidity(); i.oninput = () => i.setCustomValidity(''); } return; }
   if (lo) { const i = box.querySelector('[data-word]'), w = i.value.trim(); if (!w) return i.focus(); window.open(LOOK[lo.dataset.look](w), 'mujam', 'popup,width=520,height=760'); return richMenus(); }
   if (e.target.closest('[data-shut]')) return e.target.closest('dialog').close();
+  if (e.target.closest('[data-brush]')) { richMenus(); return paintTake(e.detail > 1); }
   const fc = e.target.closest('[data-face]'); if (fc) return faceSet(fc.dataset.face, box);
   if (e.target.closest('[data-spell]')) { richMenus(); return spellRun(); }
   if (!e.target.closest('.drop label')) richMenus();
 });
 document.addEventListener('change', e => { if (e.target.matches?.('[data-pickink]')) { richRun('foreColor:' + e.target.value); richMenus(); } });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') richMenus();
+  if (e.key === 'Escape') { richMenus(); if (brush) paintSet(null); }
   if (e.key === 'Enter' && e.target.matches?.('[data-lkurl],[data-lktext],[data-word]')) { e.preventDefault(); e.target.closest('.drop').querySelector('.main').click(); }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && e.target.closest?.('[data-rich]')) { e.preventDefault(); document.querySelector('[data-menu=link]').click(); }
   if (e.key === 'Tab' && e.target.closest?.('[data-rich]') && getSelection().anchorNode?.parentElement?.closest('li')) { e.preventDefault(); richRun(e.shiftKey ? 'outdent' : 'indent'); }

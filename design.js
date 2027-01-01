@@ -183,7 +183,7 @@ const Free = (() => {
   const root = document.getElementById('free'), q = s => root.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let H, D, V, ims, theme, sel = [], view = 0, pages = [], zoom = 1, hist = [], at = 0, saveT, typing = null, g = null, pts = new Map(), raf = 0, clip = [], dirty = false;
   const size = () => SIZES[D.size], board = () => q('.board'), canvas = () => q('.board canvas'), scale = () => board().clientWidth / size().w, pick = () => D.els.filter(e => sel.includes(e.id)), one = () => sel.length === 1 ? D.els.find(e => e.id === sel[0]) : null, page = () => pages[view] || pages[0];
-  const label = e => e.f ? H.label(e.f) : 'اكتبي هنا', name = e => e.t === 'text' ? (textOf(e, V).replace(/\s+/g, ' ').slice(0, 24) || label(e)) : e.t === 'img' ? 'صورة' : e.t === 'photo' ? 'صورة الغلاف' : e.t === 'shape' ? SHAPES[e.k] : ARTS[e.t];
+  const label = e => e.f ? H.label(e.f) : 'اكتبي هنا', name = e => e.t === 'text' ? (textOf(e, V).replace(/\*/g, '').replace(/\s+/g, ' ').slice(0, 24) || label(e)) : e.t === 'img' ? 'صورة' : e.t === 'photo' ? 'صورة الغلاف' : e.t === 'shape' ? SHAPES[e.k] : ARTS[e.t];
   const fit = e => { if (e.t !== 'text' || e.flow) return; const h = textTall(e, V, label(e)), [dx, dy] = turnXY(0, (h - e.h) / 2, e.r); e.x += dx; e.y += dy; e.h = h; }; // النص يكبر لتحت
 
   function paint() {
@@ -192,8 +192,8 @@ const Free = (() => {
   }
   const soon = () => { raf ||= requestAnimationFrame(paint); };
   function boxes() {
-    const { w, h } = size(), E = pick().filter(e => e.p === page().p), solo = E.length === 1 && !E[0].lock && !typing ? E[0] : null;
-    q('.over').innerHTML = E.map(e => `<div class="box${e.lock ? ' lock' : ''}" style="left:${(e.x - e.w / 2) / w * 100}%;top:${(e.y - e.h / 2) / h * 100}%;width:${e.w / w * 100}%;height:${e.h / h * 100}%;rotate:${e.r}deg">${solo ? ['nw', 'ne', 'sw', 'se', 'e', 'w', ...(e.t === 'text' && !e.flow ? [] : ['n', 's'])].map(k => `<i data-k="${k}"></i>`).join('') + `<i data-k="rot" class="${e.y - e.h / 2 < 90 ? 'low' : ''}"></i>` : ''}</div>`).join('')
+    const { w, h } = size(), E = pick().filter(e => e.p === page().p), solo = E.length === 1 && !E[0].lock ? E[0] : null, low = e => e.y - e.h / 2 < 110 ? 'low' : '';
+    q('.over').innerHTML = E.map(e => `<div class="box${e.lock ? ' lock' : ''}" style="left:${(e.x - e.w / 2) / w * 100}%;top:${(e.y - e.h / 2) / h * 100}%;width:${e.w / w * 100}%;height:${e.h / h * 100}%;rotate:${e.r}deg">${solo && !typing ? ['nw', 'ne', 'sw', 'se', 'e', 'w', ...(e.t === 'text' && !e.flow ? [] : ['n', 's'])].map(k => `<i data-k="${k}"></i>`).join('') + `<i data-k="rot" class="${low(e)}"></i>` : ''}${solo ? `<i data-k="mv" class="${low(e)}" title="اسحبيه">${svg('M10 2v16M2 10h16M7.500 4.500L10 2l2.500 2.500M7.500 15.500L10 18l2.500-2.500M4.500 7.500L2 10l2.500 2.500M15.500 7.500L18 10l-2.500 2.500')}</i>` : ''}</div>`).join('')
       + (g?.guides || []).map(([a, v]) => `<b class="${a}" style="${a === 'v' ? 'left' : 'top'}:${v / (a === 'v' ? w : h) * 100}%"></b>`).join('') + (g?.area ? `<div class="area" style="left:${g.area[0] / w * 100}%;top:${g.area[1] / h * 100}%;width:${g.area[2] / w * 100}%;height:${g.area[3] / h * 100}%"></div>` : '');
   }
   const snap = () => JSON.stringify({ D, F: Object.fromEntries(D.els.filter(e => e.f && H.can(e.f)).map(e => [e.f, V[e.f] || ''])) });
@@ -215,7 +215,8 @@ const Free = (() => {
   function bars() {
     const open = root.querySelector('details[open]')?.dataset.pop, E = pick(), e = E[0], all = E.length && E.every(x => x.t === 'text'), im = one() && /img|photo/.test(e.t), sh = one() && e.t === 'shape';
     q('[data-d=undo]').disabled = !at; q('[data-d=redo]').disabled = at >= hist.length - 1;
-    q('.props').innerHTML = !e ? `${pop('bg', `${chip(D.bg)}لون الخلفية ▾`, dots('bg', D.bg))}<span class="tag">اضغطي أي عنصر وحرّكيه. وضغطة ثانية على النص تعدّله.</span>` : `
+    canMove();
+    q('.props').innerHTML = !e ? `${pop('bg', `${chip(D.bg)}لون الخلفية ▾`, dots('bg', D.bg))}<span class="tag">اضغطي أي عنصر وحرّكيه.</span>` : `
       ${all ? `<select data-k="face" aria-label="الخط">${Object.entries(FACES).map(([k, [n]]) => `<option value="${k}" ${e.face === k ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="num">${B('less', '−', { n: 'أصغر' })}<input data-k="size" inputmode="numeric" aria-label="حجم الخط" value="${Math.round(e.size)}">${B('more', '+', { n: 'أكبر' })}</span>${B('tog', '<b>غ</b>', { v: 'b', on: e.b, n: 'غامق' })}${B('tog', '<i>م</i>', { v: 'i', on: e.i, n: 'مائل' })}${B('tog', '<u>ت</u>', { v: 'u', on: e.u, n: 'تحته خط' })}
         ${pop('par', 'الفقرة ▾', `<div class="two">${B('al', 'يمين', { v: 'right', on: e.al === 'right' })}${B('al', 'وسط', { v: 'center', on: e.al === 'center' })}${B('al', 'يسار', { v: 'left', on: e.al === 'left' })}${B('tog', 'ضبط الطرفين', { v: 'just', on: e.just })}</div>${range('lh', 'بين الأسطر', e.lh, .8, 2.6, .02)}`)}` : ''}
       ${E.every(x => !/img|photo/.test(x.t)) ? pop('col', `${chip(e.c)}اللون ▾`, dots('c', e.c, sh ? 'بدون تعبئة' : '')) : ''}
@@ -232,20 +233,23 @@ const Free = (() => {
   const place = o => { const d = o.lastElementChild; d.style.translate = ''; const r = d.getBoundingClientRect(), x = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0; if (x) d.style.translate = x + 'px 0'; };
   const shut = k => root.querySelectorAll('details[open]').forEach(o => { if (o !== k) o.open = false; });
   const choose = ids => { sel = ids; soon(); bars(); };
+  const canMove = () => root.querySelectorAll('[data-d=nudge]').forEach(b => { b.disabled = !pick().some(e => !e.lock); });
 
   // ---- الكتابة في مكانها ----
   function type(e) {
     if (e.lock) return; if (e.f && !H.can(e.f)) return H.say(e.f === 'text' ? 'هذا نص العدد، يتعدّل من صفحة الكتابة' : 'هذا يتعبّى لحاله');
-    stopType(); const t = document.createElement('textarea'), k = scale(); t.value = textOf(e, V); t.placeholder = label(e); t.className = 'type'; t.dir = 'rtl'; t.setAttribute('aria-label', label(e));
-    const lay = () => { t.style.cssText = `left:${(e.x - e.w / 2) * k}px;top:${(e.y - e.h / 2) * k}px;width:${e.w * k}px;height:${e.h * k + 4}px;rotate:${e.r}deg;font:${e.i ? 'italic ' : ''}${e.size * k}px/${e.lh} ${FACES[e.face][1].replace(/"/g, "'")};text-align:${e.al};color:${dCol(e.c || 'ink', THEMES[theme])}`; };
-    typing = { e, t, was: t.value }; lay(); board().append(t); soon(); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length);
-    t.oninput = () => { put(e, t.value); fit(e); lay(); soon(); }; t.onblur = () => stopType(); t.onkeydown = k => { k.stopPropagation(); if (k.key === 'Escape') t.blur(); }; t.onpointerdown = k => k.stopPropagation();
+    stopType(); const t = document.createElement('div'), k = scale(); t.innerHTML = richFrom(textOf(e, V)); t.contentEditable = 'true'; t.spellcheck = false; t.className = 'type'; t.dir = 'rtl'; t.setAttribute('role', 'textbox'); t.setAttribute('aria-label', label(e)); t.dataset.ph = label(e);
+    const lay = () => { t.style.cssText = `left:${(e.x - e.w / 2) * k}px;top:${(e.y - e.h / 2) * k}px;width:${e.w * k}px;min-height:${e.h * k}px;rotate:${e.r}deg;font:${e.i ? 'italic ' : ''}${e.size * k}px/${e.lh} ${FACES[e.face][1].replace(/"/g, "'")};text-align:${e.al};color:${dCol(e.c || 'ink', THEMES[theme])};${e.b ? '-webkit-text-stroke:.05em currentColor' : ''}`; t.classList.toggle('bare', !t.textContent.trim()); };
+    typing = { e, t, lay, was: wordsOf(t) }; lay(); board().append(t); soon(); t.focus({ preventScroll: true }); getSelection().selectAllChildren(t); getSelection().collapseToEnd();
+    t.oninput = () => { put(e, wordsOf(t)); fit(e); lay(); soon(); }; t.onblur = () => stopType(); t.onkeydown = k => { k.stopPropagation(); if (k.key === 'Escape') t.blur(); }; t.onpointerdown = k => k.stopPropagation();
+    t.onpaste = k => { k.preventDefault(); k.stopPropagation(); document.execCommand('insertText', false, k.clipboardData.getData('text/plain')); };
   }
+  const wordsOf = t => richText(t.innerHTML).replace(/\u00a0/g, ' ');
   function put(e, v) {
     if (e.f) { let w = v; if (e.pre) { if (!v.trim()) w = ''; else if (v.startsWith(e.pre)) w = v.slice(e.pre.length); else { delete e.f; delete e.pre; e.text = v; return; } } H.set(e.f, w); V = H.vals(); } else e.text = v;
   }
   function stopType() {
-    if (!typing) return; const { e, t, was } = typing; typing = null; t.onblur = null; const v = t.value.replace(/\(ص\)|صلى الله عليه وسلم/g, 'ﷺ'); t.remove();
+    if (!typing) return; const { e, t, was } = typing; typing = null; t.onblur = null; const v = wordsOf(t).replace(/\(ص\)|صلى الله عليه وسلم/g, 'ﷺ'); t.remove();
     if (v !== was) { put(e, v); fit(e); } if (!e.f && !v.trim()) { D.els = D.els.filter(x => x !== e); sel = []; } commit();
   }
 
@@ -263,31 +267,33 @@ const Free = (() => {
     return null;
   }
   const edges = (e, ax) => { const a = Math.abs(Math.cos(e.r * Math.PI / 180)), b = Math.abs(Math.sin(e.r * Math.PI / 180)), s = (ax ? e.h * a + e.w * b : e.w * a + e.h * b) / 2, c = ax ? e.y : e.x; return [c - s, c, c + s]; };
-  function stick(els) { // المغناطيس: وسط الصفحة وأطرافها والعناصر الثانية
-    g.guides = []; const near = 7 / scale(), rest = D.els.filter(e => e.p === page().p && !els.includes(e) && e.w < size().w * .95 && e.t !== 'shade');
+  function stick(els) { // المغناطيس خفيف: وسط الصفحة ووسط العناصر الثانية، وما يمسك العنصر في مكانه الأول
+    g.guides = []; const near = 4 / scale(), rest = D.els.filter(e => e.p === page().p && !els.includes(e) && e.w < size().w * .95 && e.t !== 'shade');
+    const middle = (l, ax) => { const o = l.map(e => edges(e, ax)); return (Math.min(...o.map(v => v[0])) + Math.max(...o.map(v => v[2]))) / 2; };
     for (const ax of [0, 1]) {
-      const L = ax ? size().h : size().w, to = [L / 2, 0, L, ...rest.flatMap(e => edges(e, ax))], own = els.map(e => edges(e, ax)), mine = [Math.min(...own.map(o => o[0])), 0, Math.max(...own.map(o => o[2]))]; mine[1] = (mine[0] + mine[2]) / 2;
-      let best = null; for (const t of to) for (const m of [mine[1], mine[0], mine[2]]) { const d = t - m; if (Math.abs(d) < near && (!best || Math.abs(d) < Math.abs(best[0]) - .01)) best = [d, t]; }
+      const now = middle(els, ax), from = middle(g.was, ax); let best = null;
+      for (const t of [(ax ? size().h : size().w) / 2, ...rest.map(e => edges(e, ax)[1])]) { const d = t - now; if (Math.abs(d) < near && (Math.abs(t - from) > near * 2 || Math.abs(now - from) < .5) && (!best || Math.abs(d) < Math.abs(best[0]) - .01)) best = [d, t]; }
       if (best) { els.forEach(e => { e[ax ? 'y' : 'x'] += best[0]; }); g.guides.push([ax ? 'h' : 'v', best[1]]); }
     }
   }
   const copy = e => ({ ...e }), back = (e, o) => Object.assign(e, o);
   function grow(e, o, k) { e.w = Math.max(8, o.w * k); e.h = Math.max(4, o.h * k); if (o.size) e.size = Math.max(6, o.size * k); if (o.sw) e.sw = o.sw * k; if (o.rad) e.rad = o.rad * k; if (e.t === 'frame') e.s = (o.s || 1) * k; if (e.t === 'text' && !e.flow) e.h = textTall(e, V, label(e)); }
   function down(ev) {
-    if (!D || ev.button > 0) return; shut(); if (typing) { if (ev.target === typing.t) return; stopType(); }
+    if (!D || ev.button > 0) return; shut(); if (typing) { if (typing.t.contains(ev.target)) return; stopType(); }
     const st = q('.stage'); pts.set(ev.pointerId, [ev.clientX, ev.clientY]); try { st.setPointerCapture(ev.pointerId); } catch {}
-    const [x, y] = spot(ev), k = ev.target.dataset?.k, e = one();
+    const [x, y] = spot(ev), k = ev.target.closest?.('[data-k]')?.dataset.k, e = one();
     if (pts.size === 2 && e && !e.lock) { if (g?.was) pick().forEach((z, i) => back(z, g.was[i])); const [a, b] = [...pts.values()]; g = { kind: 'pinch', e, o: copy(e), d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(a[1] - b[1], a[0] - b[0]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], moved: true }; return; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; g = { kind: 'zoom', d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: zoom, moved: true }; return; }
     if (pts.size > 1) return;
     if (k && e) {
+      if (k === 'mv') { g = { kind: 'move', x, y, els: [e], was: [copy(e)] }; return; }
       if (k === 'rot') { g = { kind: 'rot', e, o: copy(e) }; return; }
       const sx = /e/.test(k) ? 1 : /w/.test(k) ? -1 : 0, sy = /s/.test(k) ? 1 : /n/.test(k) ? -1 : 0, [ax, ay] = turnXY(-sx * e.w / 2, -sy * e.h / 2, e.r); g = { kind: 'size', e, o: copy(e), sx, sy, a: [e.x + ax, e.y + ay], h: [e.x - ax - x, e.y - ay - y] }; return;
     }
-    const over = hit(x, y), had = over && sel.includes(over.id);
+    const top = hit(x, y), mine = pick().find(z => { if (z.p !== page().p || z.lock || z.w >= size().w * .95) return; const [lx, ly] = turnXY(x - z.x, y - z.y, -z.r); return Math.abs(lx) <= z.w / 2 && Math.abs(ly) <= z.h / 2; }), over = ev.shiftKey ? top : mine || top, had = over && sel.includes(over.id);
     if (!over) { if (!ev.shiftKey) choose([]); g = { kind: 'area', x, y, area: null, touch: ev.pointerType === 'touch', at: [ev.clientX + q('.stage').scrollLeft, ev.clientY + q('.stage').scrollTop] }; return; }
     if (ev.shiftKey) { choose(had ? sel.filter(i => i !== over.id) : [...sel, over.id]); return; }
-    if (!had) choose([over.id]); g = { kind: 'move', x, y, els: pick().filter(z => !z.lock), tap: had && over }; g.was = g.els.map(copy);
+    if (!had) choose([over.id]); const [nx, ny] = spot(ev); g = { kind: 'move', x: nx, y: ny, els: pick().filter(z => !z.lock), tap: had && over, top }; g.was = g.els.map(copy);
   }
   function move(ev) {
     if (!pts.has(ev.pointerId)) return; pts.set(ev.pointerId, [ev.clientX, ev.clientY]); if (!g) return; const [x, y] = spot(ev), { e, o } = g;
@@ -308,6 +314,7 @@ const Free = (() => {
     if (!pts.delete(ev.pointerId)) return; const was = g; if (pts.size) { if (g?.kind === 'pinch') { g = null; commit(); } else if (g?.kind === 'zoom') g = null; return; } g = null; if (!was) return;
     if (was.area) { const [a, b, w, h] = was.area; choose(D.els.filter(e => e.p === page().p && !e.lock && e.w < size().w * .95 && edges(e, 0)[0] >= a && edges(e, 0)[2] <= a + w && edges(e, 1)[0] >= b && edges(e, 1)[2] <= b + h).map(e => e.id)); return; }
     if (was.moved && !/area|zoom/.test(was.kind)) return commit();
+    if (was.tap && was.top && was.top !== was.tap && ev.type === 'pointerup') return choose([was.top.id]);
     if (was.tap && ev.type === 'pointerup' && was.tap.t === 'text') return type(was.tap); soon();
   }
 
@@ -326,10 +333,11 @@ const Free = (() => {
     shape: v => add({ t: 'shape', k: v, c: 'ink', w: v === 'line' ? 500 : v === 'arrow' ? 320 : 240, h: v === 'line' ? 5 : v === 'arrow' ? 110 : 240 }),
     art: v => { const { w, h } = size(), z = { quill: [233, 233 * quill.naturalHeight / quill.naturalWidth], wave: [w, 365], frame: [w, h], dia3: [156, 104], sheen: [520, 400], shade: [w, h * .4] }[v]; add({ t: v, w: z[0], h: z[1], c: { wave: 'sw', frame: 'ln', sheen: 'sw', shade: '#260608' }[v] || 'ink', ...(v === 'wave' ? { y: h - 180 } : v === 'shade' ? { y: h - z[1] / 2, up: true } : {}) }); },
     col: (v, k) => { if (k === 'bg') D.bg = v; else pick().forEach(e => { if (v) e[k] = v; else delete e[k]; if (k === 'sc' && !e.sw) e.sw = 6; if (k === 'c' && !v && !e.sw) e.sw = 6; }); commit(); },
-    tog: v => { const on = !pick()[0][v]; pick().forEach(e => { if (on) e[v] = true; else delete e[v]; fit(e); }); commit(); }, al: v => { pick().forEach(e => { e.al = v; }); commit(); }, oval: () => { const e = one(); if (e.k === 'oval') delete e.k; else { e.k = 'oval'; const s = Math.min(e.w, e.h); e.w = e.h = s; } commit(); },
+    tog: v => { if (typing && v === 'b' && !getSelection().isCollapsed) { document.execCommand('styleWithCSS', false, false); document.execCommand('bold'); return; } if (typing && v !== 'b') stopType(); const on = !pick()[0][v]; pick().forEach(e => { if (on) e[v] = true; else delete e[v]; fit(e); }); typing?.lay(); commit(); }, al: v => { pick().forEach(e => { e.al = v; }); commit(); }, oval: () => { const e = one(); if (e.k === 'oval') delete e.k; else { e.k = 'oval'; const s = Math.min(e.w, e.h); e.w = e.h = s; } commit(); },
     less: () => CMD.sized(.92), more: () => CMD.sized(1.08), sized: k => { pick().forEach(e => { e.size = Math.max(6, Math.round(e.size * k)); fit(e); }); commit(); },
     z: v => { const P = pick(), rest = D.els.filter(e => !P.includes(e)); if (v === 'top') D.els = [...rest, ...P]; else if (v === 'end') D.els = [...P, ...rest]; else { const i = D.els.indexOf(P[0]), here = D.els.map((e, n) => [e, n]).filter(([e]) => e.p === P[0].p && !P.includes(e)), to = v === 'up' ? here.find(z => z[1] > i) : here.filter(z => z[1] < i).pop(); if (!to) return; const n = rest.indexOf(to[0]) + (v === 'up' ? 1 : 0); D.els = [...rest.slice(0, n), ...P, ...rest.slice(n)]; } commit(); },
     pos: v => { const { w, h } = size(); pick().filter(e => !e.lock).forEach(e => { const X = edges(e, 0), Y = edges(e, 1); if (v === 'cx') e.x = w / 2; if (v === 'cy') e.y = h / 2; if (v === 'r') e.x += w - 100 - X[2]; if (v === 'l') e.x += 100 - X[0]; if (v === 't') e.y += 100 - Y[0]; if (v === 'm') e.y += h - 100 - Y[2]; }); commit(); },
+    nudge: v => { pick().filter(e => !e.lock).forEach(e => { e.y += +v; }); commit(); },
     dup: () => paste(pick()), del: () => { const n = pick().filter(e => e.lock).length; D.els = D.els.filter(e => !sel.includes(e.id) || e.lock); if (n) H.say('المقفول ما ينحذف. فكّي قفله من «المزيد».'); sel = []; commit(); },
     layer: v => { choose([v]); }, page: v => { view = +v; sel = []; paint(); bars(); },
     addPage: () => { const p = page().p + 1, keep = D.els.filter(e => e.p === p - 1 && ['wave', 'frame', 'quill', 'sheen'].includes(e.t) && !e.f); if (D.n >= 20) return; D.els.forEach(e => { if (e.p >= p) e.p++; }); D.els.push(...keep.map(e => ({ ...e, id: newId(), p }))); D.n++; sel = []; pages = designPages(D, V); view = pages.findIndex(z => z.p === p); commit(); },
@@ -347,7 +355,7 @@ const Free = (() => {
     if (ev.type === 'change') commit(); else soon();
   }
   function keys(ev) {
-    if (!D || root.hidden || ev.target.matches?.('input,textarea,select')) return; const c = ev.ctrlKey || ev.metaKey, n = ev.shiftKey ? 10 : 1, go = { ArrowLeft: [-n, 0], ArrowRight: [n, 0], ArrowUp: [0, -n], ArrowDown: [0, n] }[ev.key], P = pick(); let did = true;
+    if (!D || root.hidden || ev.target.matches?.('input,textarea,select,[contenteditable]')) return; const c = ev.ctrlKey || ev.metaKey, n = ev.shiftKey ? 10 : 1, go = { ArrowLeft: [-n, 0], ArrowRight: [n, 0], ArrowUp: [0, -n], ArrowDown: [0, n] }[ev.key], P = pick(); let did = true;
     if (c && ev.code === 'KeyZ') travel(ev.shiftKey ? 1 : -1); else if (c && ev.code === 'KeyY') travel(1); else if (c && ev.code === 'KeyA') choose(D.els.filter(e => e.p === page().p && !e.lock).map(e => e.id));
     else if (c && ev.code === 'KeyD' && P.length) paste(P); else if (c && (ev.code === 'KeyC' || ev.code === 'KeyX') && P.length) { clip = P.map(copy); navigator.clipboard?.writeText('').catch(() => {}); if (ev.code === 'KeyX') CMD.del(); }
     else if ((ev.key === 'Delete' || ev.key === 'Backspace') && P.length) CMD.del(); else if (go && P.length) { P.filter(e => !e.lock).forEach(e => { e.x += go[0]; e.y += go[1]; }); commit(); }
@@ -363,12 +371,13 @@ const Free = (() => {
   function close() { stopType(); store(); root.hidden = true; document.body.classList.remove('freeOn'); D = null; H.done(); }
   if (root) {
     q('.add').innerHTML = `${pop('t', 'نص ▾', B('text', 'عنوان', { v: 'h' }) + B('text', 'نص عادي', { v: 'p' }), 'upw')}${B('pic', 'صورة')}${pop('s', 'شكل ▾', `<div class="two">${Object.entries(SHAPES).map(([v, n]) => B('shape', n, { v })).join('')}</div>`, 'upw')}${pop('a', 'زخرفة ▾', `<div class="two">${Object.entries(ARTS).map(([v, n]) => B('art', n, { v })).join('')}</div>`, 'upw')}${pop('l', 'الطبقات ▾', '<div class="layers"></div>', 'upw')}`;
+    root.addEventListener('mousedown', ev => { if (typing && ev.target.closest('[data-d=tog][data-v=b]')) ev.preventDefault(); }); // التحديد يبقى والبولد يجي عليه
     const st = q('.stage'); st.addEventListener('pointerdown', down); st.addEventListener('pointermove', move); st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
     root.addEventListener('click', ev => { const b = ev.target.closest('[data-d]'), s = ev.target.closest('summary'); if (s) return shut(s.parentNode); if (!b) return ev.target.closest('details') || shut(); ev.stopPropagation(); if (b.closest('.upw') || b.closest('header details')) shut(); CMD[b.dataset.d](b.dataset.v, b.dataset.k); });
     root.addEventListener('toggle', ev => { if (ev.target.open) place(ev.target); }, true); root.addEventListener('input', input); root.addEventListener('change', input); addEventListener('keydown', keys, true);
     st.addEventListener('dragover', e => e.preventDefault()); st.addEventListener('drop', e => { e.preventDefault(); const f = [...e.dataTransfer.files].find(f => /^image\//.test(f.type)); if (f) addPic(f); });
     st.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom = Math.min(4, Math.max(1, zoom * (e.deltaY < 0 ? 1.08 : .93))); fitBoard(); soon(); }, { passive: false });
-    document.addEventListener('paste', e => { if (!D || root.hidden || e.target.matches?.('input,textarea')) return; e.preventDefault(); const f = [...e.clipboardData.files].find(f => /^image\//.test(f.type)), t = e.clipboardData.getData('text/plain').trim(); if (f) addPic(f); else if (t) add({ t: 'text', text: t.slice(0, 5000), size: 46, lh: 1.34, face: 'hail', al: 'center', w: size().w * .7, h: 60, c: 'ink' }); else if (clip.length) paste(clip); });
+    document.addEventListener('paste', e => { if (!D || root.hidden || e.target.closest?.('input,textarea,[contenteditable]')) return; e.preventDefault(); const f = [...e.clipboardData.files].find(f => /^image\//.test(f.type)), t = e.clipboardData.getData('text/plain').trim(); if (f) addPic(f); else if (t) add({ t: 'text', text: t.slice(0, 5000), size: 46, lh: 1.34, face: 'hail', al: 'center', w: size().w * .7, h: 60, c: 'ink' }); else if (clip.length) paste(clip); });
     addEventListener('resize', () => { if (D) { fitBoard(); soon(); } });
   }
   return { open, close, get on() { return !!D; } };

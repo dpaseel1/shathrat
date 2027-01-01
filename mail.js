@@ -59,6 +59,7 @@ function mailPaper(m, inner, foot, inks = '') {
   // تنسيق الخط وتنسيق الليل منفصلين، لأن بعض برامج البريد تحذف الكتلة كلها إذا ما فهمت سطر منها
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <style>@font-face{font-family:Hail;src:url(${o}/hail.woff) format('woff')}</style>
+<style>b,strong{-webkit-text-stroke:.038em currentColor}</style>
 <style>:root{color-scheme:light dark}${NIGHT}{${m.bgOn ? `.bg{background:${m.n0}!important}` : ''}.pp{background:${m.n1}!important;color:${m.n2}!important}.hd{color:${m.n3}!important}.mt,.mt a{color:${m.n4}!important}.ln{border-color:${m.n5}!important}.go{background:${m.n6}!important;color:${m.n7}!important}${inks}.mk,.mk *{color:#3d090d!important}}</style></head>
 <body class="bg" style="margin:0${m.bgOn ? `;background:${m.d0}` : ''}"><div class="bg" dir="rtl" style="${m.bgOn ? `background:${m.d0};` : ''}padding:20px 8px;text-align:right"><div class="pp" style="max-width:${m.width}px;margin:auto;background:${m.d1};color:${m.d2};border-radius:${m.round}px;overflow:hidden;padding-bottom:24px;font-family:${MAILFONT};font-size:${m.size}px;line-height:${m.lead / 10};text-align:right">
 ${inner}

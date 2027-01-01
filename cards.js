@@ -125,7 +125,7 @@ function drawRow(x, r, y, W, t) {
     if (w.m) { x.fillStyle = w.m; const l = run('m'); x.fillRect(px - l - 5, base - fs * .82, l + 10, fs * 1.18); }
     // اللون اللي ما يبان على خلفية القالب يرجع للون القالب
     const under = w.m || t.bg, col = w.c && contrast(w.c, under) >= 2.6 ? w.c : w.m ? '#3d090d' : base0;
-    x.fillStyle = x.strokeStyle = col; x.lineWidth = fs * .035;
+    x.fillStyle = x.strokeStyle = col; x.lineWidth = fs * .062; // خط شذرات ما له نسخة غامقة، فنرسمها بحدّ يبان
     x.font = `${w.i ? 'italic ' : ''}${fs}px ${r.face}`;
     x.fillText(w.t, px, base);
     if (w.b) x.strokeText(w.t, px, base);

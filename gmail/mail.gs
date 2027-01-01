@@ -2,8 +2,8 @@
 // الصلاحيات: إرسال فقط. ما تقدر تقرأ رسائل الجيميل ولا ملفاته.
 // المشتركون محفوظون داخل المشروع نفسه (Script Properties)، والموقع ما يوصله إلا عددهم.
 const PROJECT = 'shathrat-e6f6e', SITE = 'https://shathrat101.web.app', NAME = 'شَذرات المِحبرة';
-const DAILY = 30;    // أكثر عدد لرسائل التأكيد باليوم، عشان ما أحد يستنزف حد جيميل
-const KEEP = 10;     // نتركها من حد اليوم لرسائل التأكيد
+const DAILY = 60;    // أكثر عدد اشتراكات جديدة باليوم، عشان ما أحد يعبّي القائمة
+const KEEP = 10;     // نتركها من حد اليوم للترحيب والتجارب
 const ON = 'on', WAIT = 'wait', MOST = 800; // سقف المشتركين، أبعد بكثير من حد جيميل
 const OPEN = true;   // الاشتراك مفتوح، بإذن الكاتبتين. الترحيب ما ينرسل إلا إذا شغّلوه من «تعديل النشرة»
 const HOUR = 3600000, EXEC = 'https://script.google.com/macros/s/AKfycbzKhQpYOFqZGGUTw5SfwnD54cW-12xiqzj3nK9QHz0uDcrkrl04ro2OmE_V5lDsGuW9/exec';
@@ -30,7 +30,7 @@ function doPost(e) {
     if (q.a === 'status') return reply(status());
     if (q.a === 'test') return reply(test(q, me));
     if (q.a === 'send') return reply(send(q));
-    if (q.a === 'note') { // تجربة الترحيب أو التأكيد: للكاتبة نفسها فقط
+    if (q.a === 'note') { // تجربة الترحيب: للكاتبة نفسها فقط
       if (!fine(q.m)) return reply({ err: 'what' });
       if (MailApp.getRemainingDailyQuota() < 1) return reply({ err: 'full' });
       note(me, Object.assign({}, q.m, { subject: 'تجربة: ' + q.m.subject }), SITE + '/blog', SITE + '/blog'); return reply({ ok: true, to: me });
@@ -67,37 +67,36 @@ function join(q) {
   if (q.site) return { ok: true }; // خانة مخفية، ما يعبّيها إلا برنامج
   const email = String(q.email || '').trim().toLowerCase();
   if (email.length > 120 || !MAIL_OK.test(email)) return { err: 'email' };
-  return locked(() => {
+  const out = locked(() => {
     const now = Date.now(), all = rows();
-    all.filter(r => r.state === WAIT && now - r.since > 7 * 24 * HOUR).forEach(drop); // ما أكّد خلال أسبوع ينحذف
     const old = all.find(r => r.email === email);
     // نفس الرد دائمًا، عشان ما أحد يعرف مين مشترك
-    if (old && (old.state === ON || now - old.since < HOUR)) return { ok: true };
+    if (old && old.state === ON) return null;
     const day = Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd'), c = JSON.parse(props().getProperty('joins') || '{}'), n = c.day === day ? c.n : 0;
-    if (n >= DAILY || all.length >= MOST || MailApp.getRemainingDailyQuota() < 1) return { err: 'full' };
+    if (n >= DAILY || (!old && all.length >= MOST)) return { err: 'full' };
     props().setProperty('joins', JSON.stringify({ day: day, n: n + 1 }));
-    const key = newKey();
-    if (old) drop(old);
-    put({ key: key, email: email, state: WAIT, since: now, last: '' });
-    const url = SITE + '/blog#sub=' + key;
-    const d = design();
-    if (d && fine(d.sure) && d.sure.html.indexOf('{{go}}') > 0) { note(email, d.sure, url, SITE + '/blog'); return { ok: true }; }
-    MailApp.sendEmail({ to: email, name: NAME, subject: 'أكّد اشتراكك في شَذرات المِحبرة',
-      body: 'أهلًا بك يا صديقنا..\n\nبقيت خطوةٌ لتصلك شَذراتنا، افتح الرابط وأكّد اشتراكك:\n' + url + '\n\nوإن لم تطلب الاشتراك، فتجاهل هذه الرسالة ولن يصلك شيء.',
-      htmlBody: shell('<p style="font-size:24px;font-weight:bold;margin:0 0 12px">أهلًا بك يا صديقنا..</p><p style="margin:0 0 24px">بقيت خطوةٌ لتصلك شَذراتنا، أكّد اشتراكك من هنا:</p><p style="margin:0 0 28px"><a class="go" href="' + url + '" style="display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:12px 30px;border-radius:8px">تأكيد الاشتراك</a></p>', 'وإن لم تطلب الاشتراك، فتجاهل هذه الرسالة ولن يصلك شيء.') });
-    return { ok: true };
+    const r = { key: old ? old.key : newKey(), email: email, state: ON, since: now, last: '' };
+    put(r); return { fresh: r };
   });
+  if (out && out.err) return out;
+  if (out) welcome(out.fresh);
+  return { ok: true };
 }
+// الترحيب مرة وحدة، وإذا كان مشغّل من «تعديل النشرة» فقط. وإذا تعذّر إرساله يبقى الاشتراك صحيح
+function welcome(r) {
+  try { const d = OPEN && design(); if (d && d.on === true && hearty(d.hello) && MailApp.getRemainingDailyQuota() > KEEP) greet(r, d.hello); } catch (x) { console.error(x); }
+}
+const hearty = m => fine(m) && m.html.indexOf('{{no}}') > 0;
+const greet = (r, m) => note(r.email, m, SITE + '/blog?from=mail', SITE + '/blog#no=' + r.key);
 const byKey = k => { const v = /^[0-9a-f]{64}$/.test(k || '') && props().getProperty('s:' + k); return v ? row('s:' + k, v) : null; };
-function confirm(q) {
+function confirm(q) { // لروابط التأكيد القديمة فقط. الاشتراك الآن مباشر
   let fresh = null;
   const out = locked(() => { const r = byKey(q.key); if (!r) return { err: 'old' }; if (r.state !== ON) { r.state = ON; r.since = Date.now(); put(r); fresh = r; } return { ok: true }; });
-  // الترحيب مرة وحدة، أول ما يأكّد. وإذا تعذّر إرساله يبقى اشتراكه صحيح
-  if (fresh) try { const d = OPEN && design(); if (d && d.on === true && fine(d.hello) && d.hello.html.indexOf('{{no}}') > 0 && MailApp.getRemainingDailyQuota() > 0) note(fresh.email, d.hello, SITE + '/blog?from=mail', SITE + '/blog#no=' + fresh.key); } catch (x) { console.error(x); }
+  if (fresh) welcome(fresh);
   return out;
 }
 
-// ---------- الترحيب والتأكيد: جاهزة من صفحة «النشرة» في الموقع، وما يكتبها إلا الكاتبتان ----------
+// ---------- الترحيب: جاهز من صفحة «النشرة» في الموقع، وما يكتبها إلا الكاتبتان ----------
 function design() {
   try {
     const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/shots/mail', { muteHttpExceptions: true });
@@ -112,10 +111,6 @@ function note(to, m, go, no) {
   MailApp.sendEmail({ to: to, name: sender(m), subject: m.subject, body: fill(m.text), htmlBody: fill(m.html) });
 }
 const leave = q => locked(() => { const r = byKey(q.key); if (r) { drop(r); if (r.state === ON) props().setProperty('gone', String(+(props().getProperty('gone') || 0) + 1)); } return { ok: true }; }); // ينحذف إيميله بالكامل
-
-function shell(inner, foot) {
-  return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><style>@font-face{font-family:Hail;src:url(' + SITE + '/hail.woff) format("woff")}</style><style>:root{color-scheme:light dark}@media (prefers-color-scheme:dark){.bg{background:#260608!important}.pp{background:#360a0f!important;color:#efe6cf!important}.mt{color:#c9ab93!important;border-color:#6d3434!important}.hd{color:#e8cfa6!important}.go{background:#efe6cf!important;color:#3d090d!important}}</style></head><body class="bg" style="margin:0;background:#f5e6c6"><div class="bg" dir="rtl" style="background:#f5e6c6;padding:20px 10px;text-align:right"><div class="pp" style="max-width:620px;margin:auto;background:#fffef3;color:#3d090d;border-radius:10px;padding:28px 26px;font-family:Hail,Amiri,\'Traditional Arabic\',\'Geeza Pro\',\'Times New Roman\',serif;font-size:19px;line-height:1.9">' + inner + '<p class="mt" style="border-top:1px solid #dcc39f;padding-top:16px;margin:0;font-size:15px;color:#7c4a45">' + foot + '</p></div></div></body></html>';
-}
 
 // ---------- الإحصائيات: أرقام فقط ----------
 const ID = /^[\w-]{1,60}$/, get = (k, d) => JSON.parse(props().getProperty(k) || d), set = (k, v) => props().setProperty(k, JSON.stringify(v));
@@ -137,22 +132,26 @@ function stats() {
   const all = props().getProperties(), part = (p, f) => Object.fromEntries(Object.keys(all).filter(k => k.slice(0, 2) === p).map(k => [k.slice(2), f(all[k])])), r = rows();
   return { ok: true, days: part('d:', JSON.parse), pages: part('v:', JSON.parse), opens: part('o:', Number), sent: sentIds(), gone: +(all.gone || 0), wait: r.filter(x => x.state === WAIT).length, people: r.filter(x => x.state === ON).map(x => [x.email, x.since]) };
 }
-// مشتركون تضيفهم الكاتبتان من كتابة وسبستاك. ما ينرسل لهم شي عند الإضافة
+// مشتركون تضيفهم الكاتبتان من كتابة وسبستاك. ما ينرسل لهم ترحيب إلا إذا اختارته الكاتبة، وللجدد فقط
 const MAIL_OK = /^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
 function add(q) {
-  if (!Array.isArray(q.list) || q.list.length > 2000) return { err: 'what' };
-  return locked(() => {
+  if (!Array.isArray(q.list) || q.list.length > 2000 || (q.hello && !hearty(q.hello))) return { err: 'what' };
+  const fresh = [], left = q.hello ? MailApp.getRemainingDailyQuota() - KEEP : 0;
+  const out = locked(() => {
     const have = {}, r = rows(), now = Date.now(), out = {}; let n = 0, old = 0, bad = 0, full = 0; r.forEach(x => { have[x.email] = x; });
     q.list.forEach(e => {
       const email = String(e).trim().toLowerCase(), h = have[email];
       if (email.length > 120 || !MAIL_OK.test(email)) return bad++;
       if (h && h.state === ON) return old++;
       if (!h && r.length + n >= MOST) return full++;
-      const k = h ? h.key : newKey(); out['s:' + k] = JSON.stringify([email, ON, now, '']); have[email] = { key: k, state: ON }; n++;
+      const k = h ? h.key : newKey(); out['s:' + k] = JSON.stringify([email, ON, now, '']); have[email] = { key: k, state: ON }; fresh.push({ key: k, email: email }); n++;
     });
+    if (q.hello && n > left) return { err: 'many', left: Math.max(0, left) }; // ما نضيف أحد قبل ما نتأكد إن الترحيب يكفيهم كلهم
     if (n) props().setProperties(out);
     return { ok: true, n: n, old: old, bad: bad, full: full };
   });
+  if (out.ok && q.hello) { out.hi = 0; fresh.forEach(r => { try { greet(r, q.hello); out.hi++; } catch (x) { console.error(x); } }); }
+  return out;
 }
 const del = q => locked(() => { const r = rows().find(x => x.email === String(q.email || '')); if (r) drop(r); return { ok: true }; });
 

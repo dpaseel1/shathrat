@@ -504,13 +504,13 @@ function peopleView() {
   if (!m) return wrap('<p>نجمع الأرقام…</p>');
   if (m.err) return wrap('<p>ما قدرنا نوصل للمشتركين الآن.</p><p><button data-act="statFresh">جرّبي مرة ثانية</button></p>');
   const name = id => get('archive', id)?.title || 'عدد محذوف', q = statFind.trim().toLowerCase(), who = m.people.filter(p => !q || p[0].includes(q)).sort((a, b) => b[1] - a[1]);
-  return wrap(`<dl class="nums">${[['المشتركون', m.people.length], ['ينتظرون التأكيد', m.wait], ['ألغوا الاشتراك', m.gone]].map(([n, v]) => `<div><dt>${n}</dt><dd>${ar(v)}</dd></div>`).join('')}</dl>
+  return wrap(`<dl class="nums">${[['المشتركون', m.people.length], ['ألغوا الاشتراك', m.gone]].map(([n, v]) => `<div><dt>${n}</dt><dd>${ar(v)}</dd></div>`).join('')}</dl>
   ${window.MAIL_OPEN ? '' : '<p class="tag">الاشتراك من المدونة مقفل لين تعتمدان فتحه.</p>'}
-  <section><h3>القائمة</h3><p class="tag">${m.people.length ? people(m.people.length) : 'ما عندكم مشتركين بعد'}${m.wait ? `، و${ar(m.wait)} ينتظر التأكيد` : ''}. القائمة لكما فقط.</p>
+  <section><h3>القائمة</h3><p class="tag">${m.people.length ? people(m.people.length) : 'ما عندكم مشتركين بعد'}. القائمة لكما فقط.</p>
     ${m.people.length > 6 ? '<input id="statFind" type="search" data-loose placeholder="ابحثي عن إيميل" aria-label="بحث في المشتركين" autocomplete="off">' : ''}
     ${who.length ? `<ul class="who">${who.slice(0, 200).map(p => `<li><span dir="ltr">${esc(p[0])}</span><small>${esc(nice(new Date(p[1] + 108e5).toISOString().slice(0, 10)))}</small><button class="quiet" data-act="statDel" data-id="${esc(p[0])}">${statNew?.del === p[0] ? 'متأكدة؟ احذفيه' : 'حذف'}</button></li>`).join('')}</ul>` : ''}
-    <details class="margin" ${statNew?.list ? 'open' : ''}><summary>إضافة مشتركين من سبستاك أو كتابة</summary><p>اختاري الملف اللي نزّلتيه منهم، أو الصقي الإيميلات. ما ينرسل لهم شي عند الإضافة.</p>
-      ${statNew?.list ? `<p role="status">لقينا ${ar(statNew.list.length)} إيميل${statNew.name ? ` في ${esc(statNew.name)}` : ''}.</p><div class="row"><button class="main" data-act="statAdd">أضيفيهم للمشتركين</button><button class="quiet" data-act="statNo">إلغاء</button></div>`
+    <details class="margin" ${statNew?.list ? 'open' : ''}><summary>إضافة مشتركين</summary><p>اختاري الملف اللي نزّلتيه منهم، أو الصقي الإيميلات.</p>
+      ${statNew?.list ? `<p role="status">لقينا ${ar(statNew.list.length)} إيميل${statNew.name ? ` في ${esc(statNew.name)}` : ''}.</p><label class="check"><input type="checkbox" id="statHello" data-loose ${statNew.hello ? 'checked' : ''}> أرسلي لهم الرسالة الترحيبية</label><p class="tag">${statNew.hello ? 'توصل للجدد فقط، أول ما تضيفينهم.' : 'ينضافون بدون ما يوصلهم شي.'}</p><div class="row"><button class="main" data-act="statAdd">${statNew.hello ? 'أضيفيهم وأرسلي الترحيبية' : 'أضيفيهم للمشتركين'}</button><button class="quiet" data-act="statNo">إلغاء</button></div>`
       : '<div class="newidea"><label>ملف CSV<input id="statFile" type="file" accept=".csv,.txt,text/csv,text/plain"></label><textarea id="statText" data-loose rows="4" dir="ltr" aria-label="إيميلات المشتركين"></textarea><button data-act="statRead">اقري الإيميلات</button></div>'}</details></section>
   <section><h3>أعداد النشرة</h3>${m.sent.length ? `<table><thead><tr><th scope="col">العدد</th><th scope="col">وصل إلى</th><th scope="col">مرّات الفتح</th></tr></thead><tbody>${m.sent.slice(0, 12).map(s => `<tr><th scope="row">${esc(name(s.id))}</th><td>${s.to == null ? '' : ar(s.to)}</td><td>${ar(m.opens[s.id] || 0)}</td></tr>`).join('')}</tbody></table><p class="tag">مرّات الفتح تقريبية، لأن آيفون وجيميل يفتحون بعض الرسائل تلقائيًا.</p>` : '<p>أول ما ترسلون عدد، يطلع هنا كم وصل وكم انفتح.</p>'}</section>`);
 }
@@ -520,9 +520,12 @@ function statRead(text, file) {
   statNew = { list, name: file || '' }; draw(true);
 }
 async function statSave() {
-  let r; try { r = await mail.call('add', { list: statNew.list }); } catch { r = {}; }
+  const q = { list: statNew.list };
+  if (statNew.hello) try { const d = await db.get('shots/mail'); q.hello = mailHello(mailClean(JSON.parse(d?.json || '{}'))); } catch { return toast('ما قدرنا نجهّز الترحيبية، وما انضاف أحد. جرّبي مرة ثانية.'); }
+  let r; try { r = await mail.call('add', q); } catch { r = {}; }
+  if (r.err === 'many') return toast(`باقي من حد جيميل لليوم ${ar(r.left)} رسالة، وما تكفيهم. ما انضاف أحد. أضيفيهم بدون ترحيبية، أو جرّبي بكرة.`);
   if (!r.ok) return toast('ما انضافوا. تأكدي من الإنترنت وجرّبي مرة ثانية.');
-  statNew = null; toast(`انضاف ${ar(r.n)}${r.old ? `، و${ar(r.old)} موجودين من قبل` : ''}${r.full ? `، و${ar(r.full)} زايدين عن الحد` : ''}`); await statsLoad(true);
+  statNew = null; toast(`انضاف ${ar(r.n)}${r.old ? `، و${ar(r.old)} موجودين من قبل` : ''}${r.full ? `، و${ar(r.full)} زايدين عن الحد` : ''}${r.hi != null && r.n ? `. والترحيبية انرسلت إلى ${ar(r.hi)}` : ''}`); await statsLoad(true);
 }
 async function statDel(e) {
   if (statNew?.del !== e) { statNew = { del: e }; return; }
@@ -612,11 +615,11 @@ function lookFrame(more = {}) {
 }
 const blogged = () => all('archive').filter(a => a.pub && BLOGGED.has(a.type)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 const SAMPLE = { id: 'mithal', title: 'عنوان العدد', sub: 'هنا بيت العدد\nأو مقدمته', date: today(), html: '<p>هنا يطلع نص العدد، وهذا مثال لين ينتشر أول عدد في المدونة.</p><h2>عنوان داخل النص</h2><p>وكل ما غيّرتِ شي في الشكل، تشوفينه هنا.</p>' };
-const letterHtml = (m, night) => m.html.replace('cid:head', 'data:image/jpeg;base64,' + m.head).replaceAll(/\{\{(no|go)\}\}/g, '#').replace(NIGHT, night ? '@media all' : '@media not all');
+const letterHtml = (m, night) => m.html.replace('cid:head', 'data:image/jpeg;base64,' + m.head).replaceAll(/\{\{(no|go)\}\}/g, '#').replace(NIGHT, night ? '@media all' : '@media not all') + `<style>:host{background:${night ? '#1f1f1f' : '#fff'}}</style>`; // لون برنامج البريد نفسه، لأن الرسالة بدون خلفية
 async function letterDraw() {
   const d = D(), box = main.querySelector('.paper'); if (tab() !== 'letter' || !box || !d.v) return;
-  const n = ++letterN, note = d.page === 'hello' || d.page === 'sure', a = blogged().find(x => x.id === d.page) || blogged()[0] || SAMPLE;
-  let m; try { m = note ? mailNote(d.v, d.page, true) : await mailBuild(a, 'https://shathrat101.web.app', d.v, true); } catch { return; }
+  const n = ++letterN, note = d.page === 'hello', a = blogged().find(x => x.id === d.page) || blogged()[0] || SAMPLE;
+  let m; try { m = note ? mailHello(d.v, true) : await mailBuild(a, 'https://shathrat101.web.app', d.v, true); } catch { return; }
   if (n !== letterN || !box.isConnected) return;
   const root = box.shadowRoot || box.attachShadow({ mode: 'open' }); root.innerHTML = letterHtml(m, d.night) + '<style>[data-k]{cursor:pointer}[data-k]:hover{outline:2px dashed currentColor;outline-offset:3px}</style>';
   $('#letterTop').innerHTML = `<b>${esc(m.from)}</b><span>${esc(m.subject)}</span>${!note && d.v.pre ? `<small>${esc(d.v.pre)}</small>` : ''}`;
@@ -643,12 +646,12 @@ function lookField([k, n, t, , lim]) {
   return `<label>${n}<input ${a} type="text" value="${esc(v)}" ${t === 'url' ? 'dir="ltr"' : ''} autocomplete="off"></label>`;
 }
 const lookOrder = () => { const d = D(), o = d.v.order; return o.map((k, i) => `<li><span>${d.names[k]}</span><button type="button" data-act="lookUp" data-id="${k}" aria-label="ارفعي ${d.names[k]}" ${i ? '' : 'disabled'}>${ico('M10 16V4M5 9l5-5 5 5')}</button><button type="button" data-act="lookDown" data-id="${k}" aria-label="نزّلي ${d.names[k]}" ${i < o.length - 1 ? '' : 'disabled'}>${ico('M10 4v12M5 11l5 5 5-5')}</button></li>`).join(''); };
-const PARTNOTE = { join: () => window.MAIL_OPEN ? '' : 'مخفي عن القرّاء لين تعتمدان فتح الاشتراك. تشوفانه هنا بالمعاينة فقط.', hello: () => `توصل مرة وحدة، أول ما يأكّد المشترك اشتراكه.${window.MAIL_OPEN ? '' : ' الإرسال للمشتركين مقفل الآن، وزر التجربة يرسل لك وحدك.'}`, sure: () => 'توصل أول ما يسجّل أحد بريده، عشان يأكّد إنه هو.' };
+const PARTNOTE = { join: () => window.MAIL_OPEN ? '' : 'مخفي عن القرّاء لين تعتمدان فتح الاشتراك. تشوفانه هنا بالمعاينة فقط.', hello: () => `توصل مرة وحدة، أول ما يشترك أحد من المدونة. واللي تضيفينهم بنفسك، تختارين وقتها ترسلينها لهم أو لا.${window.MAIL_OPEN ? '' : ' الإرسال للمشتركين مقفل الآن، وزر التجربة يرسل لك وحدك.'}` };
 function lookDraw() {
   const d = D(), letter = tab() === 'letter';
   main.innerHTML = `<div class="look" data-desk="${tab()}"><div class="desk"><div class="lookbar"><span role="status" id="lookSay"></span><div class="row"><button class="quiet" data-act="lookUndo">تجاهلي</button><button class="main" data-act="lookSave">${d.go}</button></div></div>
     <p class="tag">${d.tip}</p>
-    ${d.parts.map(([k, n, fs, hint]) => { const note = PARTNOTE[k]?.() || hint; return `<details name="look" data-part="${k}" ${d.one === k ? 'open' : ''}><summary>${n}</summary><div class="form ${k === 'ink' ? 'inks' : ''}">${note ? `<p class="tag">${note}</p>` : ''}${fs.map(lookField).join('')}${k === 'ink' ? '<p class="tag" id="lookInk" role="status"></p>' : ''}${k === 'hello' || k === 'sure' ? `<button type="button" data-act="lookNote" data-id="${k}">أرسليها لي تجربة</button>` : ''}<button type="button" class="quiet" data-act="lookBase" data-id="${k}">رجّعي هذا القسم للأصل</button></div></details>`; }).join('')}
+    ${d.parts.map(([k, n, fs, hint]) => { const note = PARTNOTE[k]?.() || hint; return `<details name="look" data-part="${k}" ${d.one === k ? 'open' : ''}><summary>${n}</summary><div class="form ${k === 'ink' ? 'inks' : ''}">${note ? `<p class="tag">${note}</p>` : ''}${fs.map(lookField).join('')}${k === 'ink' ? '<p class="tag" id="lookInk" role="status"></p>' : ''}${k === 'hello' ? `<button type="button" data-act="lookNote" data-id="${k}">أرسليها لي تجربة</button>` : ''}<button type="button" class="quiet" data-act="lookBase" data-id="${k}">رجّعي هذا القسم للأصل</button></div></details>`; }).join('')}
     <details name="look" data-part="order" ${d.one === 'order' ? 'open' : ''}><summary>ترتيب ${letter ? 'الرسالة' : 'الصفحة'}</summary><ol class="order">${lookOrder()}</ol></details>
     <details name="look" data-part="back"><summary>النسخة السابقة</summary><div class="form"><p class="tag">إذا ما عجبكم آخر تعديل، ترجعون للشكل اللي قبله.</p><button type="button" data-act="lookBack">افتحي النسخة السابقة</button></div></details></div>
   <div class="stage"><div class="lookbar"><select id="lookPage" aria-label="المعروض في المعاينة"></select><div class="row">${letter ? '<button data-act="lookMe">جرّبيها على إيميلي</button>' : ''}<button data-act="lookPhone" aria-pressed="${d.phone}">جوال</button><button data-act="lookNight" aria-pressed="${d.night}">غامق</button></div></div>${letter ? '<div id="letterTop"></div><div class="glass"><div class="paper"></div></div>' : '<div class="glass"><iframe title="معاينة المدونة" src="/blog?preview"></iframe></div>'}</div></div>`;
@@ -658,7 +661,7 @@ function lookIssues() {
   const d = D(); if (!d.v || !main.querySelector('.stage')) return;
   const l = blogged(), o = a => `<option value="${esc(a.id)}">${esc(a.title)}</option>`, pin = $('#lk-pin'), page = $('#lookPage');
   if (pin) { pin.innerHTML = '<option value="">آخر عدد دائمًا</option>' + l.map(o).join(''); pin.value = d.v.pin; }
-  page.innerHTML = (tab() === 'letter' ? '<option value="">رسالة آخر عدد</option><option value="hello">الرسالة الترحيبية</option><option value="sure">رسالة التأكيد</option>' : '<option value="">الصفحة الرئيسية</option><option value="about">سيرة المِحبرة</option>') + l.map(a => `<option value="${esc(a.id)}">عدد: ${esc(a.title)}</option>`).join(''); page.value = d.page;
+  page.innerHTML = (tab() === 'letter' ? '<option value="">رسالة آخر عدد</option><option value="hello">الرسالة الترحيبية</option>' : '<option value="">الصفحة الرئيسية</option><option value="about">سيرة المِحبرة</option>') + l.map(a => `<option value="${esc(a.id)}">عدد: ${esc(a.title)}</option>`).join(''); page.value = d.page;
 }
 function lookBar() {
   const s = $('#lookSay'); if (!s) return; const d = D(), x = lookDirty(d);
@@ -682,7 +685,7 @@ function lookEdit(e) {
   if (k.endsWith('Url') && v && !/^https:\/\/[^\s"'<>]+$/.test(v)) { e.setCustomValidity('الرابط يبدأ بـ https://'); return e.reportValidity(); }
   e.setCustomValidity(''); d.v[k] = v; if (e.type === 'range') e.nextElementSibling.textContent = ar(v);
   d.sure = false; lookKeep(); lookInk(); lookFrame();
-  const part = e.closest('details')?.dataset.part; if (tab() === 'letter') lookShow(part === 'hello' || part === 'sure' ? part : d.page === 'hello' || d.page === 'sure' ? /^(ink|links|text|btn)$/.test(part) ? d.page : '' : d.page);
+  const part = e.closest('details')?.dataset.part; if (tab() === 'letter') lookShow(part === 'hello' ? part : d.page === 'hello' ? /^(ink|links|text|btn)$/.test(part) ? d.page : '' : d.page);
 }
 function lookShow(p) { const d = D(); if (d.page === p) return; d.page = p; $('#lookPage').value = p; lookFrame({ go: p }); }
 function lookFind(k) {
@@ -698,7 +701,7 @@ async function lookSave() {
   sync('يُحفظ…');
   try {
     if (old?.json) await db.doc(d.doc + '-prev').set({ pub: false, json: old.json, at: Date.now() });
-    const at = Date.now(), notes = t === 'letter' ? { notes: JSON.stringify({ on: d.v.helloOn, hello: mailNote(d.v, 'hello'), sure: mailNote(d.v, 'sure') }) } : {};
+    const at = Date.now(), notes = t === 'letter' ? { notes: JSON.stringify({ on: d.v.helloOn, hello: mailHello(d.v) }) } : {};
     await db.doc(d.doc).set({ pub: true, json, ...notes, at, by: uid });
     d.at = at; d.was = json; d.sure = false; if (tab() === t) lookKeep(); else if (!lookDirty(d)) ls.set(t, ''); sync(''); toast(d.done);
   } catch { sync(''); toast('ما انحفظ. تأكدي من الإنترنت وجرّبي مرة ثانية.'); }
@@ -709,12 +712,12 @@ async function lookBack() {
   d.v = d.clean(JSON.parse(x.json)); lookDraw(); lookKeep(); toast('هذي النسخة السابقة. احفظيها إذا تبينها ترجع.');
 }
 const tried = r => toast(r.ok ? `وصلت إلى ${r.to}` : r.err === 'full' ? 'انتهى حد جيميل اليوم. جرّبي بكرة.' : 'انقطع الاتصال وما تأكدنا. شوفي بريدك قبل ما تعيدين.');
-async function lookNote(kind) {
+async function lookNote() {
   if (!mail) return toast('الإرسال يشتغل من الموقع المنشور');
-  toast('نرسلها لك…'); let r; try { r = await mail.call('note', { m: mailNote(D().v, kind) }); } catch { r = {}; } tried(r);
+  toast('نرسلها لك…'); let r; try { r = await mail.call('note', { m: mailHello(D().v) }); } catch { r = {}; } tried(r);
 }
 async function lookMe() { // اللي في المعاينة، لإيميل الكاتبة فقط
-  const d = D(); if (d.page === 'hello' || d.page === 'sure') return lookNote(d.page);
+  const d = D(); if (d.page === 'hello') return lookNote();
   const a = blogged().find(x => x.id === d.page) || blogged()[0]; if (!a) return toast('انشروا عدد في المدونة أول');
   if (!mail) return toast('الإرسال يشتغل من الموقع المنشور');
   toast('نرسلها لك…'); let r; try { r = await mail.call('test', await mailBuild(a, 'https://shathrat101.web.app', d.v)); } catch { r = {}; } tried(r);
@@ -959,6 +962,7 @@ document.addEventListener('input', e => {
 for (const ev of ['pointerover', 'focusin', 'click']) document.addEventListener(ev, e => { const b = e.target.closest?.('[data-tip]'); if (b) $('#statTip').textContent = b.dataset.tip; });
 document.addEventListener('change', e => {
   if (e.target.id === 'lookPage') { D().page = e.target.value; return lookFrame({ go: D().page }); }
+  if (e.target.id === 'statHello') { statNew.hello = e.target.checked; draw(true); return $('#statHello')?.focus(); }
   if (e.target.id === 'statFile') { const f = e.target.files[0]; if (f) f.size > 5e6 ? toast('الملف كبير. اختاري ملف الإيميلات فقط.') : f.text().then(t => statRead(t, f.name)); return; }
   const hj = e.target.closest?.('.hj');
   if (hj) { const q = k => +hj.querySelector(`[data-h=${k}]`).value, i = hj.querySelector('input'); i.value = hijriIso(q('y'), q('m'), q('d')) || i.value; i.dispatchEvent(new Event('input', { bubbles: true })); return fillDates(); }

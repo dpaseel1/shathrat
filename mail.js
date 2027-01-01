@@ -49,14 +49,14 @@ function mailBody(a, m) {
   });
   return [d.innerHTML, inks.map((c, n) => `.i${n}{color:${c}!important}`).join('')];
 }
-// الورقة نفسها لكل الرسائل: العدد، والترحيب، والتأكيد
+// الورقة نفسها للعدد وللترحيب. الخلفية حولها بدون لون إلا إذا شغّلوها
 function mailPaper(m, inner, foot, inks = '') {
   const o = 'https://shathrat101.web.app';
   // تنسيق الخط وتنسيق الليل منفصلين، لأن بعض برامج البريد تحذف الكتلة كلها إذا ما فهمت سطر منها
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <style>@font-face{font-family:Hail;src:url(${o}/hail.woff) format('woff')}</style>
-<style>:root{color-scheme:light dark}${NIGHT}{.bg{background:${m.n0}!important}.pp{background:${m.n1}!important;color:${m.n2}!important}.hd{color:${m.n3}!important}.mt,.mt a{color:${m.n4}!important}.ln{border-color:${m.n5}!important}.go{background:${m.n6}!important;color:${m.n7}!important}${inks}.mk,.mk *{color:#3d090d!important}}</style></head>
-<body class="bg" style="margin:0;background:${m.d0}"><div class="bg" dir="rtl" style="background:${m.d0};padding:20px 8px;text-align:right"><div class="pp" style="max-width:${m.width}px;margin:auto;background:${m.d1};color:${m.d2};border-radius:${m.round}px;overflow:hidden;padding-bottom:24px;font-family:${MAILFONT};font-size:${m.size}px;line-height:${m.lead / 10};text-align:right">
+<style>:root{color-scheme:light dark}${NIGHT}{${m.bgOn ? `.bg{background:${m.n0}!important}` : ''}.pp{background:${m.n1}!important;color:${m.n2}!important}.hd{color:${m.n3}!important}.mt,.mt a{color:${m.n4}!important}.ln{border-color:${m.n5}!important}.go{background:${m.n6}!important;color:${m.n7}!important}${inks}.mk,.mk *{color:#3d090d!important}}</style></head>
+<body class="bg" style="margin:0${m.bgOn ? `;background:${m.d0}` : ''}"><div class="bg" dir="rtl" style="${m.bgOn ? `background:${m.d0};` : ''}padding:20px 8px;text-align:right"><div class="pp" style="max-width:${m.width}px;margin:auto;background:${m.d1};color:${m.d2};border-radius:${m.round}px;overflow:hidden;padding-bottom:24px;font-family:${MAILFONT};font-size:${m.size}px;line-height:${m.lead / 10};text-align:right">
 ${inner}
 <div style="padding:8px 24px 0"><p class="mt ln" dir="rtl" style="border-top:1px solid ${m.d5};padding-top:14px;margin:0;font-size:15px;line-height:1.8;color:${m.d4};text-align:center">${foot}</p></div></div></div></body></html>`;
 }
@@ -83,10 +83,10 @@ async function mailBuild(a, origin, m = mailClean(), draft) {
   const gist = m.bodyAll ? richPlain(richClean(a.html || '')).replace(/⟦\d+⟧/g, '') : '';
   return { id: a.id, from: m.from.trim(), subject: (m.subject.replaceAll('{العنوان}', title).replaceAll('{الكاتبة}', a.pen || '').replace(/\s+/g, ' ').trim() || title).slice(0, 240), html: draft ? html : mailPlain(html), head: head.split(',')[1] || '', text: [title, m.hi, m.subOn && sub, gist, go, m.exTitle, m.exText, m.sign, `${m.no}: {{no}}`].filter(Boolean).join('\n\n') };
 }
-// الترحيب والتأكيد: تنحفظ جاهزة مع الشكل، وأداة جيميل ترسلها مثل ما هي. {{go}} رابط التأكيد، و{{no}} رابط الإلغاء
-function mailNote(m, kind, draft) {
-  const hi = kind === 'hello', g = k => m[kind + k], url = hi ? m.helloUrl || 'https://shathrat101.web.app/blog?from=mail' : '{{go}}';
-  const inner = `<div style="padding:26px 24px 10px">${g('Title').trim() ? `<p class="hd" data-k="${kind}Title" style="font-size:${m.hSize + 2}px;${m.hBold ? 'font-weight:bold;' : ''}color:${m.d3};margin:0 0 14px;line-height:1.5">${mailPara(g('Title'))}</p>` : ''}${g('Text').split(/\n\s*\n/).filter(t => t.trim()).map(t => `<p data-k="${kind}Text" style="margin:0 0 16px">${mailPara(t)}</p>`).join('')}${g('Btn').trim() ? mailBtn(m, url, g('Btn'), kind + 'Btn') : ''}${hi && m.helloSign.trim() ? `<p class="hd" data-k="helloSign" style="margin:16px 0 0;color:${m.d3}">${mailPara(m.helloSign)}</p>` : ''}</div>`;
-  const html = mailPaper(m, inner, hi ? mailLinks(m) : `<span data-k="sureFoot">${mailPara(m.sureFoot)}</span>`);
-  return { from: m.from.trim(), subject: g('Subject').replace(/\s+/g, ' ').trim().slice(0, 240) || partsClean(MAIL_PARTS)[kind + 'Subject'], html: draft ? html : mailPlain(html), text: [g('Title'), g('Text'), url, hi ? m.helloSign : m.sureFoot, hi && `${m.no}: {{no}}`].filter(Boolean).join('\n\n') };
+// الترحيب: ينحفظ جاهز مع الشكل، وأداة جيميل ترسله مثل ما هو. {{no}} رابط الإلغاء
+function mailHello(m, draft) {
+  const g = k => m['hello' + k], url = m.helloUrl || 'https://shathrat101.web.app/blog?from=mail';
+  const inner = `<div style="padding:26px 24px 10px">${g('Title').trim() ? `<p class="hd" data-k="helloTitle" style="font-size:${m.hSize + 2}px;${m.hBold ? 'font-weight:bold;' : ''}color:${m.d3};margin:0 0 14px;line-height:1.5">${mailPara(g('Title'))}</p>` : ''}${g('Text').split(/\n\s*\n/).filter(t => t.trim()).map(t => `<p data-k="helloText" style="margin:0 0 16px">${mailPara(t)}</p>`).join('')}${g('Btn').trim() ? mailBtn(m, url, g('Btn'), 'helloBtn') : ''}${m.helloSign.trim() ? `<p class="hd" data-k="helloSign" style="margin:16px 0 0;color:${m.d3}">${mailPara(m.helloSign)}</p>` : ''}</div>`;
+  const html = mailPaper(m, inner, mailLinks(m));
+  return { from: m.from.trim(), subject: g('Subject').replace(/\s+/g, ' ').trim().slice(0, 240) || partsClean(MAIL_PARTS)['helloSubject'], html: draft ? html : mailPlain(html), text: [g('Title'), g('Text'), url, m.helloSign, `${m.no}: {{no}}`].filter(Boolean).join('\n\n') };
 }

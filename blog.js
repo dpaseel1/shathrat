@@ -181,7 +181,7 @@ if (window.MAIL) {
     b.disabled = true; s.textContent = 'لحظة…';
     let r; try { r = await mail({ a: 'join', email, site: document.getElementById('joinSite').value }); } catch { r = {}; }
     b.disabled = false; if (r.ok) i.value = '';
-    s.textContent = r.ok ? 'أرسلنا لك رسالة، افتحها وأكّد اشتراكك.. وإن غابت عنك، فابحث عنها في البريد غير المرغوب.' : r.err === 'email' ? 'تأكد من كتابة بريدك، مثل name@example.com' : r.err === 'full' ? 'اكتمل استقبال المشتركين لهذا اليوم. عُد إلينا غدًا..' : 'لم يصلنا بريدك. تأكد من اتصالك وجرّب بعد قليل.';
+    s.textContent = r.ok ? 'تمّ اشتراكك، أهلًا بك.. وسيصلك كلّ عددٍ فور نشره.' : r.err === 'email' ? 'تأكد من كتابة بريدك، مثل name@example.com' : r.err === 'full' ? 'اكتمل استقبال المشتركين لهذا اليوم. عُد إلينا غدًا..' : 'لم يصلنا بريدك. تأكد من اتصالك وجرّب بعد قليل.';
   });
 }
 // اقتراحات القراء: تنكتب في القاعدة، وما يقدر يقراها إلا الكاتبتان

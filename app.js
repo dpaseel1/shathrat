@@ -273,7 +273,7 @@ function writeView() {
   <article class="sheet" ${on === 'me' ? '' : 'hidden'}>${readOnly || me?.done ? '' : richBar()}
     <label class="mytitle"><span class="tag">عنوان عددك</span>${f('sheets', mine(), 'title', issue().topic || 'العنوان اللي ينتشر فيه نصّك', { label: 'عنوان عددك' })}</label>
     <div class="page" data-rich="${esc(mine())}" contenteditable="${!readOnly && !me?.done}" role="textbox" aria-multiline="true" aria-label="ورقتك" data-ph="اكتبي هنا، سطرًا بعد سطر…" spellcheck="true"></div>
-    <footer><button class="${me?.done ? '' : 'main'}" data-act="done">${me?.done ? 'رجوع للتعديل' : 'إنهاء النص'}</button><span class="tag">${me?.done ? 'مكتمل وظاهر لصديقتك' : 'ما يشوفه إلا أنتِ لين تنهينه'}</span>${waiting(mine())}<span class="tag end" data-words="${esc(mine())}"></span>${wideBtn()}${more(mine(), '')}</footer>
+    <footer><button class="${me?.done ? '' : 'main'}" data-act="done">${me?.done ? 'رجوع للتعديل' : 'إنهاء النص'}</button>${mail ? '<button data-act="mailTry">جرّبيه على إيميلي</button>' : ''}<span class="tag">${me?.done ? 'مكتمل وظاهر لصديقتك' : 'ما يشوفه إلا أنتِ لين تنهينه'}</span>${waiting(mine())}<span class="tag end" data-words="${esc(mine())}"></span>${wideBtn()}${more(mine(), '')}</footer>
     ${me?.done && me.text ? `<div class="sendout">${sendOut()}</div>` : ''}${remarksView(mine(), true)}</article>
   ${others.map(s => `<article class="sheet" ${on === s.by ? '' : 'hidden'}><div class="page empty" data-sheet="${esc(s.id)}" tabindex="0"></div>
     <footer>${readOnly ? '' : '<span class="tag">حدّدي أي كلام عشان تعلّقين عليه أو تقترحين تعديله.</span>'}${waiting(s.id)}<span class="tag end" data-words="${esc(s.id)}"></span>${wideBtn()}${more(s.id, '')}</footer>${remarksView(s.id, false)}</article>`).join('')}
@@ -420,7 +420,7 @@ function publishView() {
   <section><h2 class="sec">الفقرات</h2><ul class="send">${paras.map(x => { const ok = filled(x), d = SOCIAL.filter(([p]) => pub[paraKey(x, p)]).map(y => y[1]); return line(esc(x.name), d.length ? `نزلت في ${d.join(' و')}` : ok ? get('cards', x.id)?.ok ? 'جاهزة للنشر' : 'مكتوبة، وباقي مراجعتها' : 'ما انكتبت بعد', ok ? paraBtns(x).replaceAll('class="main"', '').replaceAll('انشريها في ', '') : `<button class="quiet" data-pick="${esc(x.id)}" data-go="images">اكتبيها</button>`); }).join('')}</ul>
     <details id="all-pics"><summary>كل صور العدد مرة وحدة</summary><div class="row"><button data-act="packAll">نزّلي كل الصور</button><button data-act="copyCaption">انسخي نص التعليق</button></div></details></section></div>`;
 }
-let mail = null, mailS = null, mailMsg = null, mailAt = 0;
+let mailTrial = false, mail = null, mailS = null, mailMsg = null, mailAt = 0;
 async function mailStatus(force) {
   if (!mail || (!force && Date.now() - mailAt < 60000)) return;
   mailAt = Date.now();
@@ -432,19 +432,28 @@ function mailBox(line) {
   if (!mail) return '';
   const id = ownId(), out = get('archive', id)?.pub, m = mailS, j = m?.job;
   const say = !m ? 'نشوف عدد المشتركين…' : m.err ? 'ما قدرنا نوصل لجيميل شذرات الآن' : j ? (j.id === id ? `ينرسل الآن: وصل إلى ${ar(j.done)} من ${ar(m.n)}` : 'فيه عدد ثاني ينرسل الآن')
-    : m.sent.includes(id) ? 'انرسل للمشتركين' : !out ? 'تجهز بعد نشر عددك في مدونتكم' : m.n ? `عندكم ${people(m.n)}` : 'ما عندكم مشتركين بعد';
-  return line('النشرة البريدية', say, `<button data-act="mailOpen" ${out ? '' : 'disabled'}>شوفي الرسالة</button>`);
+    : m.sent.includes(id) ? 'انرسل للمشتركين' : !out ? 'ترسلينها للمشتركين بعد نشر عددك. وتقدرين تجرّبينها الحين' : m.n ? `عندكم ${people(m.n)}` : 'ما عندكم مشتركين بعد';
+  return line('النشرة البريدية', say, out ? '<button data-act="mailOpen">شوفي الرسالة</button>' : '<button data-act="mailTry">جرّبيها على إيميلي</button>');
 }
 const MAILERR = { who: 'الإرسال لكما فقط. سجّلي خروج وادخلي مرة ثانية.', busy: 'فيه عدد ينرسل الآن. انتظري لين يخلص.', twice: 'هذا العدد انرسل من قبل، وما ينرسل مرتين.', none: 'ما فيه مشتركين بعد.', full: 'خلص حد جيميل لليوم. جرّبي بكرة.', big: 'الرسالة أكبر من المسموح. قصّري النص أو غيّري صورة الغلاف.' };
 function mailGo(sure) {
+  if (mailTrial) { $('#postGo').innerHTML = '<button type="button" class="main" data-act="mailTest">أرسليها لإيميلي</button>'; return; }
   const can = mailS?.ok && mailS.n && !mailS.job && !mailS.sent.includes(mailMsg.id);
   $('#postGo').innerHTML = `<button type="button" data-act="mailTest">جرّبيها على إيميلي</button>${!can ? '' : sure ? `<button type="button" class="main" data-act="mailSend">إيه، أرسليها إلى ${people(mailS.n)}</button><button type="button" class="quiet" data-act="mailBack">لا، مو الحين</button>` : '<button type="button" class="main" data-act="mailAsk">أرسليها للمشتركين</button>'}`;
 }
 const mailSay = t => { $('#post p').textContent = t; };
-async function mailOpen(id) {
-  const a = get('archive', id || ownId()); if (!a?.pub) return;
+// تجربة قبل النشر: من النص الحالي كما هو، ولا تنحفظ ولا تنتشر، وما لها زر إرسال للمشتركين أبدًا
+async function mailTry() {
+  if (!get('sheets', mine())?.text?.trim()) return toast('اكتبي نصّك أول، ثم جرّبيه');
+  if (!ownTitle()) return toast('اكتبي عنوان عددك أول');
+  const a = { ...ownPage(), id: ownId() }; sync('نجهّز التجربة…');
+  try { a.thumb = await magThumb(); } catch {}
+  await mailOpen('', a);
+}
+async function mailOpen(id, trial) {
+  const a = trial || get('archive', id || ownId()); if (!a?.pub) return;
   sync('نجهّز الرسالة…');
-  try { const d = await db.get('shots/mail'); mailMsg = await mailBuild(a, 'https://shathrat101.web.app', mailClean(JSON.parse(d?.json || '{}'))); } catch { return toast('ما قدرنا نجهّز الرسالة. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
+  try { const d = await db.get('shots/mail'); mailMsg = await mailBuild(a, 'https://shathrat101.web.app', mailClean(JSON.parse(d?.json || '{}'))); mailTrial = !!trial; } catch { return toast('ما قدرنا نجهّز الرسالة. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
   await mailStatus(true);
   const v = $('#postView'), root = v.shadowRoot || v.attachShadow({ mode: 'open' }); // بعيد عن تنسيق الموقع
   const look = night => {
@@ -453,9 +462,11 @@ async function mailOpen(id) {
     $('#postNight').textContent = night ? 'شوفيها بالنهاري' : 'شوفيها بالليلي'; $('#postNight').onclick = () => look(!night);
   };
   look(false);
-  mailSay('خطكم يطلع في بريد آيفون وماك. جيميل ما يقبل الخطوط الخاصة، فيعرض بداله خط قريب، والغلاف بخطكم عند الكل.'); mailGo(); $('#post').showModal();
+  $('#postTitle').textContent = trial ? 'تجربة عددك' : 'رسالة العدد';
+  mailSay(trial ? 'هذا عددك قبل النشر. توصل لإيميلك أنتِ فقط، وما تنتشر في المدونة ولا توصل لأي مشترك. رابط العدد داخلها يشتغل بعد النشر.' : 'خطكم يطلع في بريد آيفون وماك. جيميل ما يقبل الخطوط الخاصة، فيعرض بداله خط قريب، والغلاف بخطكم عند الكل.'); mailGo(); $('#post').showModal();
 }
 async function mailDo(a) {
+  if (mailTrial && a !== 'test') return;
   $('#postGo').querySelectorAll('button').forEach(b => { b.disabled = true; }); mailSay('نرسل…');
   let r; try { r = await mail.call(a, mailMsg); } catch { r = { err: 'net' }; }
   if (a === 'send') await mailStatus(true);
@@ -790,14 +801,14 @@ async function magThumb() {
   const { img } = await withPhoto({ photo: src }), k = document.createElement('canvas'); k.width = 480; k.height = 600;
   fillPhoto(k.getContext('2d'), img, 480, 600, c.pos ?? 50); return k.toDataURL('image/jpeg', .78);
 }
+const ownPage = () => { const i = issue(), o = opener(i); return { type: 'issue', title: ownTitle(), sub: [o, o && i.poet].filter(Boolean).join('\n'), date: ownDate(), url: '', html: richClean(htmlOf(get('sheets', mine()))), thumb: '', pics: [], pen: penOf(uid), by: uid, pub: true, gone: false, at: Date.now() }; };
 // عدد الكاتبة يصير صفحة في المدونة باسمها. صور السوشل ميديا ما تنشر فيها
 async function toBlog() {
-  const i = issue(), s = get('sheets', mine()), title = ownTitle();
-  if (!title) return toast('اكتبي عنوان عددك أول');
+  const s = get('sheets', mine());
+  if (!ownTitle()) return toast('اكتبي عنوان عددك أول');
   if (!s?.done || !s.text) return toast('أنهي نصّك أول');
   sync('ننشر عددك…');
-  const id = ownId(), o = opener(i);
-  const out = { type: 'issue', title, sub: [o, o && i.poet].filter(Boolean).join('\n'), date: ownDate(), url: '', html: richClean(htmlOf(s)), thumb: '', pics: [], pen: penOf(uid), by: uid, pub: true, gone: false, at: Date.now() };
+  const id = ownId(), out = ownPage();
   try {
     out.thumb = await magThumb();
     await db.doc('archive/' + id).set(out);
@@ -876,7 +887,7 @@ const ACT = {
   arcType(t) { arcType = t; },
   arcPub: id => setPub(id, !get('archive', id).pub),
   toBlog: () => toBlog(),
-  mailOpen, mailFresh: () => mailStatus(true), mailShut: () => $('#post').close(), mailAsk: () => mailGo(true), mailBack: () => mailGo(), mailTest: () => mailDo('test'), mailSend: () => mailDo('send'),
+  mailOpen, mailTry, mailFresh: () => mailStatus(true), mailShut: () => $('#post').close(), mailAsk: () => mailGo(true), mailBack: () => mailGo(), mailTest: () => mailDo('test'), mailSend: () => mailDo('send'),
   async arcDel(id) { if (get('archive', id).pub && !await setPub(id, false)) return; reading = ''; drop('archive', id, 'انحذف من الأرشيف'); },
   arcCopy(id) { const h = (get('archive', id).html || '').replace(/⟦\d+⟧/g, ''); return copy(richPlain(h), richClean(h, { out: true })); },
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },

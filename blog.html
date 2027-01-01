@@ -35,14 +35,17 @@ main{flex:1;padding-block:30px 70px}
 .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:34px 24px}
 .past{text-decoration:none;display:block}.past :is(img,.nopic){display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:4px;margin-bottom:10px;box-shadow:0 0 0 1px var(--line)}
 .past .nopic{display:grid;place-content:center;padding:18px;text-align:center;background:var(--wine);color:var(--sand);font-size:34px;line-height:1.4}
-/* غلاف المجلة: تدرّج وإطار بالعودي (خلفية الموقع)، وحرف الشين مظلل مثل البوستات */
-.cover{--cv:#260608;box-shadow:0 5px 16px light-dark(#5b0e1433,#0000);position:relative;display:block;width:100%;aspect-ratio:4/5;margin-bottom:10px;border-radius:4px;overflow:hidden;container-type:inline-size}
-.past .cover :is(img,.nopic){width:100%;height:100%;aspect-ratio:auto;margin:0;border-radius:0;box-shadow:none}
-.cover::before{content:"";position:absolute;inset:-1px;background:linear-gradient(color-mix(in srgb,var(--cv) 94%,transparent) 0%,color-mix(in srgb,var(--cv) 85%,transparent) 7%,color-mix(in srgb,var(--cv) 71%,transparent) 14%,color-mix(in srgb,var(--cv) 54%,transparent) 21%,color-mix(in srgb,var(--cv) 36%,transparent) 28%,color-mix(in srgb,var(--cv) 20%,transparent) 35%,color-mix(in srgb,var(--cv) 8%,transparent) 42%,color-mix(in srgb,var(--cv) 0%,transparent) 50%,color-mix(in srgb,var(--cv) 0%,transparent) 60%,color-mix(in srgb,var(--cv) 9%,transparent) 68%,color-mix(in srgb,var(--cv) 25%,transparent) 76%,color-mix(in srgb,var(--cv) 45%,transparent) 84%,color-mix(in srgb,var(--cv) 64%,transparent) 92%,color-mix(in srgb,var(--cv) 78%,transparent) 100%)}.cover:has(.nopic)::before{display:none}
-.mast{--ln:#260608;isolation:isolate;position:absolute;inset:0;color:#e5dbc0;}
-.mast::after{content:"ش";position:absolute;z-index:-1;inset:14cqi 0 0;display:grid;place-items:center;font:54cqi/1 Hail,Amiri,serif;color:#642a2c;opacity:.4}.cover:has(.nopic){background:var(--wine)}.past .cover .nopic{position:relative;z-index:1;background:none}.cover:has(.nopic) .mast::after{color:#682225;opacity:1}
-.mast::before{content:"";position:absolute;inset:3.4cqi;border:1px solid var(--ln);outline:1px solid var(--ln);outline-offset:calc(-2.6cqi - 1px);}
-.mast span{position:absolute;top:8.5cqi;right:9.5cqi;font-size:8.4cqi;line-height:1.3;white-space:nowrap;text-shadow:0 0 2cqi #26060899}.cover:has(.nopic) .mast span{text-shadow:none}
+/* غلاف المجلة: الصورة تملأ الغلاف، الاسم بعرضه، وظل عودي من لون خلفية الموقع ورا الكلام */
+.cover{position:relative;display:block;width:100%;aspect-ratio:4/5;margin-bottom:10px;border-radius:3px;overflow:hidden;container-type:inline-size;color:#efe6cf;background:#260608;box-shadow:0 6px 18px light-dark(#26060840,#0006)}
+.past .cover :is(img,.nopic){position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;margin:0;padding:0;border-radius:0;box-shadow:none}
+.past .cover .nopic{display:grid;place-content:center;background:linear-gradient(165deg,#4a1319,#360a0f 48%,#260608);color:#5a2127;font-size:56cqi;line-height:1}
+.mast{position:absolute;inset:0;background:linear-gradient(#260608e6,#260608bf 14%,#26060866 27%,#26060800 44%,#26060800 62%,#26060880 80%,#260608e6)}
+.mast .nm{position:absolute;top:4.5cqi;inset-inline:0;text-align:center;font-size:16.4cqi;line-height:1.25;white-space:nowrap}
+.mast .ln{position:absolute;inset:auto 7cqi 6cqi;display:flex;align-items:last baseline;justify-content:space-between;gap:4cqi}
+.mast .tt{font-size:9.5cqi;line-height:1.3;text-align:start}
+.mast .long{font-size:7cqi}
+.mast .ln:has(.long){flex-direction:column;align-items:flex-start;gap:0}
+.mast .mo{flex:none;font-size:5cqi;white-space:nowrap}
 .past h2{font-size:26px;color:var(--red)}.past:hover h2{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
 .tag{color:var(--mute);font-size:17px;margin:0}.two{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media(max-width:560px){header:not(.small) img{height:46%;left:14px;bottom:8px}header .say{padding-inline-end:0;font-size:20px;max-width:none}header:not(.small) .in{padding-block:30px 118px}.shelf{grid-template-columns:1fr 1fr;gap:26px 14px}.past h2{font-size:22px}.past .nopic{font-size:26px;padding:10px}}

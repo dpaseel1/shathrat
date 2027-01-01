@@ -97,6 +97,16 @@ function richClean(html, { out = false, squash = false } = {}) {
 }
 
 /** فقرات للرسم: [{ align, k, runs: [{ t, b, i, u, s, c, m, z }] }] */
+// الروابط المكتوبة كعنوان طويل تنعرض كلمة تنضغط. النص المحفوظ ما يتغيّر
+const RSITES = [[/dorar\.net/, 'الدرر السنية'], [/youtu\.?be/, 'يوتيوب'], [/spotify/, 'سبوتيفاي'], [/podcasts\.apple/, 'آبل بودكاست'], [/instagram/, 'انستغرام'], [/substack/, 'سبستاك'], [/kitabh/, 'كتابة'], [/whatsapp/, 'واتساب'], [/wikipedia/, 'ويكيبيديا'], [/islamweb/, 'إسلام ويب'], [/quran/, 'القرآن الكريم'], [/soundcloud/, 'ساوند كلاود'], [/goodreads/, 'قودريدز'], [/shathrat101\.web/, 'موقع شَذرات المِحبرة']];
+function richLinks(html) {
+  const b = new DOMParser().parseFromString(html, 'text/html').body, name = u => { let h = ''; try { h = new URL(u).hostname; } catch {} return RSITES.find(s => s[0].test(h))?.[1] || 'من هنا'; };
+  const bareUrl = /^(https?:\/\/|www\.)\S+$|^[\w-]+(\.[\w-]+)+\/\S*$/i;
+  b.querySelectorAll('a').forEach(a => { if (bareUrl.test(a.textContent.trim())) a.textContent = name(a.href); });
+  const w = document.createTreeWalker(b, 4), t = []; while (w.nextNode()) if (!w.currentNode.parentElement.closest('a') && /https?:\/\/\S/.test(w.currentNode.data)) t.push(w.currentNode);
+  t.forEach(n => n.replaceWith(...n.data.split(/(https?:\/\/[^\s<>"«»،؛)\]]+)/).map((s, i) => { if (!(i % 2)) return s; const a = document.createElement('a'); a.href = s; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = name(s); return a; })));
+  return b.innerHTML;
+}
 function richParas(html) {
   const body = new DOMParser().parseFromString(richClean(html), 'text/html').body, out = [];
   let p = null;

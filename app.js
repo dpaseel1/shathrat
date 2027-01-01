@@ -12,7 +12,7 @@ const S = Object.fromEntries(COLLS.map(c => [c, new Map()]));   // ما وصل �
 S.archive = new Map(); // يتحمّل أول ما تنفتح صفحته، عشان الموقع يفتح بسرعة
 S.suggest = new Map(); // اقتراحات القراء من المدونة
 const pend = {};                                                // تعديلات ما انحفظت بعد
-const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار'], ['asks', 'اقتراحات القرّاء'], ['archive', 'الأرشيف']];
+const TABS = [['write', 'الكتابة'], ['images', 'الشذرات والصور'], ['publish', 'النشر'], ['ideas', 'بنك الأفكار'], ['asks', 'اقتراحات القرّاء'], ['archive', 'الأرشيف'], ['stats', 'الإحصائيات']];
 const FOUR = ['athar', 'jathwa', 'wamda', 'mazeed'];
 const PLAT = [['kitabh', 'كتابة'], ['substack', 'سبستاك'], ['insta', 'انستغرام']];
 let db, user, downloads, room, uid = 'me', names = {}, peers = [], loaded = false, readOnly = false;
@@ -111,6 +111,7 @@ function signature() {
     startOf(issue()), t === 'write' && [ls.get('wide'), all('remarks').filter(r => r.issue === cur).map(r => [r.id, r.state, r.to, r.text]), allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
     t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf, c.photo?.length]), sheets().map(s => s.id)],
     t === 'publish' && [mailS, arcOn, get('archive', 'n' + cur)?.pub, allSheets().map(s => [s.id, shown(s)]), issue()?.pub, issue()?.swap, sheets().map(s => [s.id, penOf(s.by)])],
+    t === 'stats' && [statS, statFind, statNew, arcOn],
     t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at, a.pub])],
     readerAsks().length, t === 'asks' && readerAsks().map(x => x.id), (t === 'ideas' || t === 'asks') && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
 }
@@ -132,7 +133,7 @@ function rebuild() {
   $('#list').innerHTML = list.map(i => `<button data-issue="${esc(i.id)}" aria-current="${i.id === cur}"><span class="h">${esc(i.topic || 'عدد بلا عنوان')}</span><small>${esc(nice(i.date))}</small></button>`).join('');
   if (!loaded) return;
   document.body.classList.toggle('wide', tab() === 'write' && ls.get('wide') === '1');
-  main.innerHTML = tab() === 'archive' ? archiveView() : tab() === 'ideas' ? ideasView() : tab() === 'asks' ? askedView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
+  main.innerHTML = tab() === 'archive' ? archiveView() : tab() === 'ideas' ? ideasView() : tab() === 'asks' ? askedView() : tab() === 'stats' ? statsView() : !cur ? emptyView() : { write: writeView, images: imagesView, publish: publishView }[tab()]();
   const nu = main.querySelector('.page[data-rich]');
   if (ed && nu && ed.dataset.rich === nu.dataset.rich) { ed.contentEditable = nu.contentEditable; nu.replaceWith(ed); if (held) { ed.focus({ preventScroll: true }); if (at) getSelection().setBaseAndExtent(...at); } } // المحرر نفسه يبقى عشان المؤشر ما ينقز
   loose.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
@@ -159,8 +160,9 @@ function refresh() {
   main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة ${ar(Math.max(1, Math.round(n / 180)))} د` : ''; });
   presence(); paint(); openSuggest();
   if (tab() === 'images' && cur) preview();
-  if (tab() === 'archive' || tab() === 'publish') openArchive();
+  if (['archive', 'publish', 'stats'].includes(tab())) openArchive();
   if (tab() === 'publish') mailStatus();
+  if (tab() === 'stats') statsLoad();
   if (tab() === 'archive') loadShots();
 }
 const htmlOf = s => s?.html ?? (s?.text ? richFrom(s.text) : '');
@@ -422,9 +424,13 @@ async function mailOpen(id) {
   try { mailMsg = await mailBuild(a, 'https://shathrat101.web.app'); } catch { return toast('ما قدرنا نجهّز الرسالة. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
   await mailStatus(true);
   const v = $('#postView'), root = v.shadowRoot || v.attachShadow({ mode: 'open' }); // بعيد عن تنسيق الموقع
-  root.innerHTML = mailMsg.html.replace('cid:head', 'data:image/jpeg;base64,' + mailMsg.head).replace('{{no}}', '#publish');
-  root.querySelectorAll('a').forEach(x => x.addEventListener('click', e => e.preventDefault()));
-  mailSay('هذا شكلها عندهم. الخط داخل الرسالة يختلف من جهاز لجهاز، لأن البريد ما يدعم خطكم.'); mailGo(); $('#post').showModal();
+  const look = night => {
+    root.innerHTML = mailMsg.html.replace('cid:head', 'data:image/jpeg;base64,' + mailMsg.head).replace('{{no}}', '#publish').replace(NIGHT, night ? '@media all' : '@media not all');
+    root.querySelectorAll('a').forEach(x => x.addEventListener('click', e => e.preventDefault()));
+    $('#postNight').textContent = night ? 'شوفيها بالنهاري' : 'شوفيها بالليلي'; $('#postNight').onclick = () => look(!night);
+  };
+  look(false);
+  mailSay('خطكم يطلع في بريد آيفون وماك. جيميل ما يقبل الخطوط الخاصة، فيعرض بداله خط قريب، والغلاف بخطكم عند الكل.'); mailGo(); $('#post').showModal();
 }
 async function mailDo(a) {
   $('#postGo').querySelectorAll('button').forEach(b => { b.disabled = true; }); mailSay('نرسل…');
@@ -432,6 +438,53 @@ async function mailDo(a) {
   if (a === 'send') await mailStatus(true);
   mailGo();
   mailSay(r.ok ? a === 'test' ? 'وصلتك نسخة تجربة على إيميلك. لو ما لقيتيها، شوفي البريد غير المرغوب.' : 'بدأ الإرسال. يكمل بنفسه حتى لو سكّرتي الموقع.' : MAILERR[r.err] || (a === 'test' && r.err === 'net' ? 'انقطع الاتصال وما تأكدنا. شوفي بريدك بعد دقيقة قبل ما تعيدين.' : a === 'send' ? 'ما تأكدنا إن الإرسال بدأ. اضغطي «حدّثي عدد المشتركين» قبل ما تعيدين.' : 'ما انرسلت. تأكدي من الإنترنت وجرّبي مرة ثانية.'));
+}
+// ---------- الإحصائيات: أرقام بدون أسماء، تجي من أداة جيميل شذرات ----------
+let statS = null, statAt = 0, statFind = '', statNew = null;
+async function statsLoad(force) {
+  if (!mail || (!force && Date.now() - statAt < 60000)) return;
+  statAt = Date.now();
+  try { const r = await mail.call('stats'); statS = r.ok ? r : { err: 1 }; } catch { statS = { err: 1 }; }
+  if (tab() === 'stats') draw();
+}
+const lastDays = n => Array.from({ length: n }, (_, i) => new Date(Date.now() + 108e5 - (n - 1 - i) * 864e5).toISOString().slice(0, 10)); // بتوقيت الرياض
+function statsView() {
+  const m = statS, wrap = t => `<div class="wrap stats"><h2 class="sec">الإحصائيات</h2>${t}</div>`;
+  if (!mail) return wrap('<p>الإحصائيات تشتغل من الموقع المنشور.</p>');
+  if (!m) return wrap('<p>نجمع الأرقام…</p>');
+  if (m.err) return wrap('<p>ما قدرنا نوصل للأرقام الآن.</p><p><button data-act="statFresh">جرّبي مرة ثانية</button></p>');
+  const days = lastDays(30).map(d => [d, ...(m.days[d.slice(0, 7)]?.[d.slice(8)] || [0, 0, 0])]), sum = k => days.reduce((a, d) => a + d[k], 0), top = Math.max(1, ...days.map(d => d[1]));
+  const name = id => get('archive', id)?.title || 'عدد محذوف', pages = Object.entries(m.pages).sort((a, b) => b[1][0] - a[1][0]).slice(0, 10);
+  const tip = d => `${nice(d[0])}: ${ar(d[1])} زيارة، ${ar(d[2])} زائر، ${ar(d[3])} من البريد`, q = statFind.trim().toLowerCase(), who = m.people.filter(p => !q || p[0].includes(q)).sort((a, b) => b[1] - a[1]);
+  return wrap(`<dl class="nums">${[['المشتركون', m.people.length], ['الزيارات', sum(1)], ['الزوّار', sum(2)], ['دخلوا من البريد', sum(3)], ['ألغوا الاشتراك', m.gone]].map(([n, v]) => `<div><dt>${n}</dt><dd>${ar(v)}</dd></div>`).join('')}</dl>
+  <p class="tag">الزيارات والزوّار والبريد لآخر ٣٠ يوم، وما تنحسب زياراتكم أنتما. <button class="quiet" data-act="statFresh">حدّثي الأرقام</button></p>
+  <section><h3>زيارات المدونة كل يوم</h3><p class="tag" id="statTip" role="status">${sum(1) ? 'مرّي على أي يوم وتطلع أرقامه هنا.' : 'ما فيه زيارات مسجّلة بعد. العدّ بدأ من اليوم.'}</p>
+    <div class="bars" role="group" aria-label="زيارات آخر ٣٠ يوم">${days.map(d => `<button type="button" data-tip="${esc(tip(d))}" aria-label="${esc(tip(d))}"><i style="height:${d[1] ? Math.max(3, d[1] / top * 100) : 0}%"></i></button>`).join('')}</div>
+    <p class="ends tag"><span>${esc(nice(days[0][0]))}</span><span>أعلى يوم: ${ar(sum(1) ? top : 0)}</span><span>اليوم</span></p>
+    <details><summary>الأرقام في جدول</summary><table><thead><tr><th scope="col">اليوم</th><th scope="col">الزيارات</th><th scope="col">الزوّار</th><th scope="col">من البريد</th></tr></thead><tbody>${[...days].reverse().filter(d => d[1]).map(d => `<tr><th scope="row">${esc(nice(d[0]))}</th><td>${ar(d[1])}</td><td>${ar(d[2])}</td><td>${ar(d[3])}</td></tr>`).join('') || '<tr><td colspan="4">ما فيه أرقام بعد</td></tr>'}</tbody></table></details></section>
+  <div class="two-col"><section><h3>الأكثر قراءة</h3>${pages.length ? `<table><thead><tr><th scope="col">العدد</th><th scope="col">القراءات</th><th scope="col">من البريد</th></tr></thead><tbody>${pages.map(([id, v]) => `<tr><th scope="row">${esc(name(id))}</th><td>${ar(v[0])}</td><td>${ar(v[1])}</td></tr>`).join('')}</tbody></table>` : '<p>أول ما يفتح القرّاء عدد، يطلع هنا.</p>'}</section>
+  <section><h3>أعداد النشرة</h3>${m.sent.length ? `<table><thead><tr><th scope="col">العدد</th><th scope="col">وصل إلى</th><th scope="col">مرّات الفتح</th></tr></thead><tbody>${m.sent.slice(0, 12).map(s => `<tr><th scope="row">${esc(name(s.id))}</th><td>${s.to == null ? '' : ar(s.to)}</td><td>${ar(m.opens[s.id] || 0)}</td></tr>`).join('')}</tbody></table><p class="tag">مرّات الفتح تقريبية، لأن آيفون وجيميل يفتحون بعض الرسائل تلقائيًا.</p>` : '<p>أول ما ترسلون عدد، يطلع هنا كم وصل وكم انفتح.</p>'}</section></div>
+  <section><h3>المشتركون</h3><p class="tag">${m.people.length ? people(m.people.length) : 'ما عندكم مشتركين بعد'}${m.wait ? `، و${ar(m.wait)} ينتظر التأكيد` : ''}. القائمة لكما فقط.</p>
+    ${m.people.length > 6 ? '<input id="statFind" type="search" data-loose placeholder="ابحثي عن إيميل" aria-label="بحث في المشتركين" autocomplete="off">' : ''}
+    ${who.length ? `<ul class="who">${who.slice(0, 200).map(p => `<li><span dir="ltr">${esc(p[0])}</span><small>${esc(nice(new Date(p[1] + 108e5).toISOString().slice(0, 10)))}</small><button class="quiet" data-act="statDel" data-id="${esc(p[0])}">${statNew?.del === p[0] ? 'متأكدة؟ احذفيه' : 'حذف'}</button></li>`).join('')}</ul>` : ''}
+    <details class="margin" ${statNew?.list ? 'open' : ''}><summary>إضافة مشتركين من سبستاك أو كتابة</summary><p>اختاري الملف اللي نزّلتيه منهم، أو الصقي الإيميلات. ما ينرسل لهم شي عند الإضافة.</p>
+      ${statNew?.list ? `<p role="status">لقينا ${ar(statNew.list.length)} إيميل${statNew.name ? ` في ${esc(statNew.name)}` : ''}.</p><div class="row"><button class="main" data-act="statAdd">أضيفيهم للمشتركين</button><button class="quiet" data-act="statNo">إلغاء</button></div>`
+      : '<div class="newidea"><label>ملف CSV<input id="statFile" type="file" accept=".csv,.txt,text/csv,text/plain"></label><textarea id="statText" data-loose rows="4" dir="ltr" aria-label="إيميلات المشتركين"></textarea><button data-act="statRead">اقري الإيميلات</button></div>'}</details></section>`);
+}
+function statRead(text, file) {
+  const list = [...new Set((text.match(/[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi) || []).map(e => e.toLowerCase()))];
+  if (!list.length) return toast('ما لقينا إيميلات في هذا النص');
+  statNew = { list, name: file || '' }; draw(true);
+}
+async function statSave() {
+  let r; try { r = await mail.call('add', { list: statNew.list }); } catch { r = {}; }
+  if (!r.ok) return toast('ما انضافوا. تأكدي من الإنترنت وجرّبي مرة ثانية.');
+  statNew = null; toast(`انضاف ${ar(r.n)}${r.old ? `، و${ar(r.old)} موجودين من قبل` : ''}${r.full ? `، و${ar(r.full)} زايدين عن الحد` : ''}`); await statsLoad(true);
+}
+async function statDel(e) {
+  if (statNew?.del !== e) { statNew = { del: e }; return; }
+  statNew = null; let r; try { r = await mail.call('del', { email: e }); } catch { r = {}; }
+  toast(r.ok ? 'انحذف من المشتركين' : 'ما انحذف. جرّبي مرة ثانية.'); await statsLoad(true);
 }
 async function copy(text, html) {
   try {
@@ -477,7 +530,7 @@ function openArchive() {
   db.collection('archive').onSnapshot(s => {
     S.archive = new Map(s.docs.map(d => [d.id, d.data()]));
     if (!s.metadata.fromCache || s.docs.length) arcOn = 'on';
-    if (tab() === 'archive' || tab() === 'publish') draw();
+    if (['archive', 'publish', 'stats'].includes(tab())) draw();
   }, () => { arcOn = 'bad'; if (tab() === 'archive') draw(); });
 }
 // القديم المحفوظ + أعداد الموقع اللي انعلّم إنها نزلت
@@ -493,7 +546,7 @@ function archiveView() {
     <p class="tag">${esc(ATYPES[a.type] || '')}، ${esc(fullDay(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}</p><h1>${esc(a.title)}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}
     <div class="row"><button data-act="arcCopy" data-id="${esc(a.id)}">انسخي النص بالتنسيق</button>${safeUrl(a.url) ? `<a class="btn" href="${safeUrl(a.url)}" target="_blank" rel="noopener">افتحيه في كتابة</a>` : ''}</div>
     ${!BLOGGED.has(a.type) ? '' : `<div class="row pubbed"><span>${a.pub ? 'منشور في المدونة العامة، والكل يقدر يقرأه.' : 'مو منشور في المدونة. ما يشوفه إلا أنتما.'}</span><button ${a.pub ? '' : 'class="main"'} data-act="arcPub" data-id="${esc(a.id)}">${a.pub ? 'أخفيه من المدونة' : 'انشريه في المدونة'}</button>${a.pub ? `<a class="btn" href="/blog/${esc(a.id)}" target="_blank">شوفيه في المدونة</a>${mail ? `<button data-act="mailOpen" data-id="${esc(a.id)}">رسالته البريدية</button>` : ''}` : ''}</div>`}
-    <div class="body">${richClean(a.html || '').replace(/⟦(\d+)⟧/g, (_, n) => `<img data-shot="${esc(a.id)}~${n}" alt="صورة من العدد">`)}</div>
+    <div class="body">${richLinks(richClean(a.html || '')).replace(/⟦(\d+)⟧/g, (_, n) => `<img data-shot="${esc(a.id)}~${n}" alt="صورة من العدد">`)}</div>
     ${a.pics?.length ? `<h2 class="sec">صور العدد</h2><div class="pics">${a.pics.map(n => `<figure><img data-shot="${esc(a.id)}~${+n}" alt="صورة العدد"><button data-act="arcSave" data-id="${esc(a.id)}~${+n}">حفظ الصورة</button></figure>`).join('')}</div>` : ''}
     <div class="row margin"><button class="quiet" data-act="arcDel" data-id="${esc(a.id)}">حذف من الأرشيف</button></div></div>`;
   const every = past(), q = bare(arcFind.trim()), l = every.filter(x => (!arcType || x.type === arcType) && (!q || bare([x.title, x.sub, x.pen, x.html].join(' ')).includes(q)));
@@ -635,6 +688,7 @@ const ACT = {
   arcCopy(id) { const h = (get('archive', id).html || '').replace(/⟦\d+⟧/g, ''); return copy(richPlain(h), richClean(h, { out: true })); },
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
   askKeep(id) { const x = get('suggest', id); edit('ideas', rid(), { topic: '', idea: x.text, sadr: '', ajz: '', poet: '', from: x.name || 'بدون اسم', by: uid, first: Date.now(), love: {} }); edit('suggest', id, { gone: true }); draw(true); toast('احتفظنا بالاقتراح'); },
+  statFresh: () => statsLoad(true), statRead: () => statRead($('#statText').value), statAdd: statSave, statNo: () => { statNew = null; }, statDel,
   askDrop: id => drop('suggest', id, 'انحذف الاقتراح'),
   love: id => edit('ideas', id, { love: { ...get('ideas', id).love, [uid]: !get('ideas', id).love?.[uid] } }),
   use(id) { const i = get('ideas', id); newIssue({ kind: i.sadr || i.ajz ? 'bayt' : 'topic', idea: i.idea || '', topic: i.topic || '', sadr: i.sadr || '', ajz: i.ajz || '', poet: i.poet || '' }); },
@@ -678,6 +732,7 @@ document.addEventListener('submit', e => {
   draw(true);
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'statFind') { statFind = e.target.value; return draw(); }
   if (e.target.id === 'arcFind') { arcFind = e.target.value; return draw(); }
   const w = e.target.closest?.('[data-rich]');
   if (w) {
@@ -690,7 +745,9 @@ document.addEventListener('input', e => {
   edit(c, i, { [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value }, 500);
   draw();
 });
+for (const ev of ['pointerover', 'focusin', 'click']) document.addEventListener(ev, e => { const b = e.target.closest?.('[data-tip]'); if (b) $('#statTip').textContent = b.dataset.tip; });
 document.addEventListener('change', e => {
+  if (e.target.id === 'statFile') { const f = e.target.files[0]; if (f) f.size > 5e6 ? toast('الملف كبير. اختاري ملف الإيميلات فقط.') : f.text().then(t => statRead(t, f.name)); return; }
   const hj = e.target.closest?.('.hj');
   if (hj) { const q = k => +hj.querySelector(`[data-h=${k}]`).value, i = hj.querySelector('input'); i.value = hijriIso(q('y'), q('m'), q('d')) || i.value; i.dispatchEvent(new Event('input', { bubbles: true })); return fillDates(); }
   if (e.target.id === 'magPic') return e.target.files[0] && setPhoto(e.target.files[0]); if (e.target.id === 'size') { size = e.target.value; ls.set('size', size); draw(true); } });
@@ -702,7 +759,8 @@ async function boot(hot = {}) {
   const slow = setTimeout(() => loaded || banner('الاتصال بطيء، لسا نحاول نفتح الدفتر…'), 10000);
   const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : null;
   use('downloads')?.then(d => downloads = d);
-  use('mail')?.then(m => { mail = m; if (tab() === 'publish') { mailStatus(); draw(true); } });
+  use('mail')?.then(m => { mail = m; if (tab() === 'publish') { mailStatus(); draw(true); } if (tab() === 'stats') { statsLoad(); draw(true); } });
+  ls.set('writer', '1'); // زيارات الكاتبتين للمدونة ما تنحسب
   [db, user] = await Promise.all([use('db'), use('user')]);
   uid = (await user?.id()) || 'me';
   if (await user?.can('data.write') === false) { readOnly = true; }

@@ -5,25 +5,33 @@ const PROJECT = 'shathrat-e6f6e', SITE = 'https://shathrat101.web.app', NAME = '
 const DAILY = 30;    // أكثر عدد لرسائل التأكيد باليوم، عشان ما أحد يستنزف حد جيميل
 const KEEP = 10;     // نتركها من حد اليوم لرسائل التأكيد
 const ON = 'on', WAIT = 'wait', MOST = 800; // سقف المشتركين، أبعد بكثير من حد جيميل
-const HOUR = 3600000;
+const HOUR = 3600000, EXEC = 'https://script.google.com/macros/s/AKfycbzKhQpYOFqZGGUTw5SfwnD54cW-12xiqzj3nK9QHz0uDcrkrl04ro2OmE_V5lDsGuW9/exec';
 
 const props = () => PropertiesService.getScriptProperties();
 const reply = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 const safe = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const newKey = () => (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
 
-function doGet() { return ContentService.createTextOutput(NAME); }
+function doGet(e) {
+  const o = e && e.parameter && e.parameter.o; // فتح رسالة: عدد إجمالي للعدد فقط، بدون أي شي يدل على القارئ
+  if (o) try { opened(String(o)); } catch (x) { console.error(x); }
+  return ContentService.createTextOutput(NAME);
+}
 function doPost(e) {
   try {
     const q = JSON.parse(e.postData.contents);
     if (q.a === 'join') return reply(join(q));
     if (q.a === 'ok') return reply(confirm(q));
     if (q.a === 'no') return reply(leave(q));
+    if (q.a === 'hit') return reply(hit(q));
     const me = writer(q.token);
     if (!me) return reply({ err: 'who' });
     if (q.a === 'status') return reply(status());
     if (q.a === 'test') return reply(test(q, me));
     if (q.a === 'send') return reply(send(q));
+    if (q.a === 'stats') return reply(stats());
+    if (q.a === 'add') return reply(add(q));
+    if (q.a === 'del') return reply(del(q));
     return reply({ err: 'what' });
   } catch (x) { console.error(x); return reply({ err: 'fail' }); }
 }
@@ -51,7 +59,7 @@ function locked(f) {
 function join(q) {
   if (q.site) return { ok: true }; // خانة مخفية، ما يعبّيها إلا برنامج
   const email = String(q.email || '').trim().toLowerCase();
-  if (email.length > 120 || !/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)) return { err: 'email' };
+  if (email.length > 120 || !MAIL_OK.test(email)) return { err: 'email' };
   return locked(() => {
     const now = Date.now(), all = rows();
     all.filter(r => r.state === WAIT && now - r.since > 7 * 24 * HOUR).forEach(drop); // ما أكّد خلال أسبوع ينحذف
@@ -67,17 +75,56 @@ function join(q) {
     const url = SITE + '/blog#sub=' + key;
     MailApp.sendEmail({ to: email, name: NAME, subject: 'أكّدوا اشتراككم في شَذرات المِحبرة',
       body: 'أهلًا بكم يا أصدقاء..\n\nبقيت خطوةٌ لتصلكم شَذراتنا، افتحوا الرابط وأكّدوا اشتراككم:\n' + url + '\n\nوإن لم تطلبوا الاشتراك، فتجاهلوا هذه الرسالة ولن يصلكم شيء.',
-      htmlBody: shell('<p style="font-size:22px;margin:0 0 12px">أهلًا بكم يا أصدقاء..</p><p style="margin:0 0 24px">بقيت خطوةٌ لتصلكم شَذراتنا، أكّدوا اشتراككم من هنا:</p><p style="margin:0 0 28px"><a href="' + url + '" style="display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:12px 30px;border-radius:8px">تأكيد الاشتراك</a></p>', 'وإن لم تطلبوا الاشتراك، فتجاهلوا هذه الرسالة ولن يصلكم شيء.') });
+      htmlBody: shell('<p style="font-size:24px;font-weight:bold;margin:0 0 12px">أهلًا بكم يا أصدقاء..</p><p style="margin:0 0 24px">بقيت خطوةٌ لتصلكم شَذراتنا، أكّدوا اشتراككم من هنا:</p><p style="margin:0 0 28px"><a class="go" href="' + url + '" style="display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:12px 30px;border-radius:8px">تأكيد الاشتراك</a></p>', 'وإن لم تطلبوا الاشتراك، فتجاهلوا هذه الرسالة ولن يصلكم شيء.') });
     return { ok: true };
   });
 }
 const byKey = k => { const v = /^[0-9a-f]{64}$/.test(k || '') && props().getProperty('s:' + k); return v ? row('s:' + k, v) : null; };
 const confirm = q => locked(() => { const r = byKey(q.key); if (!r) return { err: 'old' }; if (r.state !== ON) { r.state = ON; r.since = Date.now(); put(r); } return { ok: true }; });
-const leave = q => locked(() => { const r = byKey(q.key); if (r) drop(r); return { ok: true }; }); // ينحذف إيميله بالكامل
+const leave = q => locked(() => { const r = byKey(q.key); if (r) { drop(r); if (r.state === ON) props().setProperty('gone', String(+(props().getProperty('gone') || 0) + 1)); } return { ok: true }; }); // ينحذف إيميله بالكامل
 
 function shell(inner, foot) {
-  return '<div dir="rtl" style="background:#f5e6c6;padding:20px 10px;text-align:right"><div style="max-width:620px;margin:auto;background:#fffef3;color:#3d090d;border-radius:10px;padding:28px 26px;font:18px/1.9 \'Amiri\',\'Traditional Arabic\',\'Times New Roman\',serif">' + inner + '<p style="border-top:1px solid #dcc39f;padding-top:16px;margin:0;font-size:14px;color:#7c4a45">' + foot + '</p></div></div>';
+  return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><style>@font-face{font-family:Hail;src:url(' + SITE + '/hail.woff) format("woff")}</style><style>:root{color-scheme:light dark}@media (prefers-color-scheme:dark){.bg{background:#260608!important}.pp{background:#360a0f!important;color:#efe6cf!important}.mt{color:#c9ab93!important;border-color:#6d3434!important}.go{background:#efe6cf!important;color:#3d090d!important}}</style></head><body class="bg" style="margin:0;background:#f5e6c6"><div class="bg" dir="rtl" style="background:#f5e6c6;padding:20px 10px;text-align:right"><div class="pp" style="max-width:620px;margin:auto;background:#fffef3;color:#3d090d;border-radius:10px;padding:28px 26px;font-family:Hail,Amiri,\'Traditional Arabic\',\'Geeza Pro\',\'Times New Roman\',serif;font-size:19px;line-height:1.9">' + inner + '<p class="mt" style="border-top:1px solid #dcc39f;padding-top:16px;margin:0;font-size:15px;color:#7c4a45">' + foot + '</p></div></div></body></html>';
 }
+
+// ---------- الإحصائيات: أرقام فقط ----------
+const ID = /^[\w-]{1,60}$/, get = (k, d) => JSON.parse(props().getProperty(k) || d), set = (k, v) => props().setProperty(k, JSON.stringify(v));
+function hit(q) {
+  const p = q.p === '' ? '' : String(q.p || '-'); if (p && !ID.test(p)) return { err: 'what' };
+  return locked(() => {
+    const d = Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd'), k = 'd:' + d.slice(0, 7), m = get(k, '{}'), t = m[d.slice(8)] || [0, 0, 0];
+    if (t[0] >= 3000) return { ok: true }; // سقف يومي، عشان ما أحد يستنزف الأداة
+    m[d.slice(8)] = [t[0] + 1, t[1] + (q.first ? 1 : 0), t[2] + (q.mail ? 1 : 0)]; set(k, m);
+    if (p) { const v = props().getProperty('v:' + p); if (v || props().getKeys().filter(x => x.slice(0, 2) === 'v:').length < 300) { const n = JSON.parse(v || '[0,0]'); set('v:' + p, [n[0] + 1, n[1] + (q.mail ? 1 : 0)]); } }
+    return { ok: true };
+  });
+}
+function opened(id) {
+  if (!ID.test(id)) return;
+  locked(() => { const j = job(); if ((j && j.id === id) || sentIds().some(x => x.id === id)) props().setProperty('o:' + id, String(+(props().getProperty('o:' + id) || 0) + 1)); });
+}
+function stats() {
+  const all = props().getProperties(), part = (p, f) => Object.fromEntries(Object.keys(all).filter(k => k.slice(0, 2) === p).map(k => [k.slice(2), f(all[k])])), r = rows();
+  return { ok: true, days: part('d:', JSON.parse), pages: part('v:', JSON.parse), opens: part('o:', Number), sent: sentIds(), gone: +(all.gone || 0), wait: r.filter(x => x.state === WAIT).length, people: r.filter(x => x.state === ON).map(x => [x.email, x.since]) };
+}
+// مشتركون تضيفهم الكاتبتان من كتابة وسبستاك. ما ينرسل لهم شي عند الإضافة
+const MAIL_OK = /^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+function add(q) {
+  if (!Array.isArray(q.list) || q.list.length > 2000) return { err: 'what' };
+  return locked(() => {
+    const have = {}, r = rows(), now = Date.now(), out = {}; let n = 0, old = 0, bad = 0, full = 0; r.forEach(x => { have[x.email] = x; });
+    q.list.forEach(e => {
+      const email = String(e).trim().toLowerCase(), h = have[email];
+      if (email.length > 120 || !MAIL_OK.test(email)) return bad++;
+      if (h && h.state === ON) return old++;
+      if (!h && r.length + n >= MOST) return full++;
+      const k = h ? h.key : newKey(); out['s:' + k] = JSON.stringify([email, ON, now, '']); have[email] = { key: k, state: ON }; n++;
+    });
+    if (n) props().setProperties(out);
+    return { ok: true, n: n, old: old, bad: bad, full: full };
+  });
+}
+const del = q => locked(() => { const r = rows().find(x => x.email === String(q.email || '')); if (r) drop(r); return { ok: true }; });
 
 // ---------- الإرسال ----------
 const job = () => JSON.parse(props().getProperty('job') || 'null');
@@ -104,7 +151,7 @@ function send(q) {
     if (sentIds().some(x => x.id === q.id)) return { err: 'twice' }; // العدد ما ينرسل مرتين
     if (!rows().some(r => r.state === ON)) return { err: 'none' };
     const all = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify({ subject: q.subject, html: q.html, text: q.text, head: q.head }), 'text/plain', 'm')).getBytes()), bits = {};
-    if (all.length > 330000) return { err: 'big' }; // مساحة الحفظ كلها ٥٠٠ ألف
+    if (all.length > 230000) return { err: 'big' }; // مساحة الحفظ كلها ٥٠٠ ألف
     wipe(); let n = 0;
     for (let i = 0; i < all.length; i += 8000) bits['m:' + n++] = all.slice(i, i + 8000);
     props().setProperties(bits);
@@ -126,20 +173,20 @@ function run() {
   const one = LockService.getUserLock(); if (!one.tryLock(1000)) return;
   try {
     const j = job(); if (!j) return;
-    const start = Date.now(), m = letter(j.bits);
+    const start = Date.now(), m = letter(j.bits), withPixel = Object.assign({}, m, { html: m.html.replace('</body>', '<img src="' + EXEC + '?o=' + j.id + '" width="1" height="1" alt="" style="display:block;border:0"></body>') });
     for (;;) {
       if (Date.now() - start > 240000) return later(60000);
       if (MailApp.getRemainingDailyQuota() <= KEEP) return later(3 * HOUR);
       const more = locked(() => {
         const r = rows().find(x => x.state === ON && x.last !== j.id); if (!r) return false;
         r.last = j.id; put(r); // قبل الإرسال، عشان ما توصله مرتين لو انقطع
-        try { post(r.email, m, SITE + '/blog#no=' + r.key); } catch (x) { console.error(x); j.bad = (j.bad || 0) + 1; props().setProperty('job', JSON.stringify(j)); }
+        try { post(r.email, withPixel, SITE + '/blog#no=' + r.key); } catch (x) { console.error(x); j.bad = (j.bad || 0) + 1; props().setProperty('job', JSON.stringify(j)); }
         return true;
       });
       if (!more) break;
     }
     locked(() => {
-      props().setProperty('sent', JSON.stringify([{ id: j.id, bad: j.bad || 0 }].concat(sentIds()).slice(0, 150)));
+      props().setProperty('sent', JSON.stringify([{ id: j.id, bad: j.bad || 0, to: rows().filter(r => r.last === j.id).length - (j.bad || 0), at: Date.now() }].concat(sentIds()).slice(0, 110)));
       props().deleteProperty('job'); wipe();
     });
     ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'run').forEach(t => ScriptApp.deleteTrigger(t));

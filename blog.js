@@ -52,7 +52,7 @@ function article(a) {
   const own = (a.pics || []).filter(k => !(a.social || []).includes(k));
   const pics = own.length ? `<div class="pics">${own.map(shot).join('')}</div>` : '';
   el.innerHTML = `<article class="read"><p class="tag">${esc(day(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}</p><h1>${esc(a.title || '')}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}
-  ${pics}<div class="body">${richClean(a.html || '').replace(/⟦(\d+)⟧/g, (_, k) => shot(k))}</div>
+  ${pics}<div class="body">${richLinks(richClean(a.html || '')).replace(/⟦(\d+)⟧/g, (_, k) => shot(k))}</div>
   <nav class="turn" aria-label="أعداد أخرى"><a class="btn" href="/blog">كل الأعداد</a></nav></article>`;
   const here = el.querySelector('.turn');
   load().then(l => { const n = l.findIndex(x => x.id === a.id); if (n >= 0) here.innerHTML = `${link(l[n + 1], 'السابق')}<a class="btn" href="/blog">كل الأعداد</a>${link(l[n - 1], 'التالي')}`; }).catch(() => {});
@@ -77,6 +77,15 @@ function letter() {
   });
   return true;
 }
+// عدّاد الزيارات: رقم فقط، بدون اسم ولا جهاز ولا أي شي عن القارئ
+let from = new URLSearchParams(location.search).get('from') === 'mail';
+function visit(p) {
+  const was = from; from = false; if (was) history.replaceState(null, '', location.pathname + location.hash);
+  if (!window.MAIL) return;
+  let first = false; const day = new Date(Date.now() + 108e5).toISOString().slice(0, 10);
+  try { if (localStorage.getItem('shadharat:writer')) return; first = localStorage.getItem('shadharat:day') !== day; if (first) localStorage.setItem('shadharat:day', day); } catch {}
+  fetch(window.MAIL, { method: 'POST', keepalive: true, body: JSON.stringify({ a: 'hit', p, first, mail: was }) }).catch(() => {});
+}
 async function show(top) {
   if (letter()) return;
   const me = ++turn, id = decodeURIComponent(location.pathname.replace(/^\/blog\/?/, '').replace(/\/$/, ''));
@@ -85,6 +94,7 @@ async function show(top) {
     const more = load(); more.catch(() => {});
     const a = id ? await one('archive', id) : await more && 0;
     if (me !== turn) return;
+    if (!id || (a && !a.gone && TYPES.includes(a.type))) visit(id);
     if (!id) shelf(); else if (a && !a.gone && TYPES.includes(a.type)) article(a); else el.innerHTML = '<p>ما لقينا هذا العدد. يمكن تغيّر رابطه أو ما عاد منشورًا.</p><p><a class="btn" href="/blog">كل الأعداد</a></p>';
     document.title = id && a ? `${a.title} | شَذرات المِحبرة` : 'شَذرات المِحبرة';
     if (top) scrollTo(0, 0);

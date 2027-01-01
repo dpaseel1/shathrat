@@ -1,6 +1,6 @@
 // صفحة لكل عدد منشور، فيها عنوانه ومقدمته وصورته، عشان تطلع لما ينرسل رابطه في الواتس وغيره.
 // برامج المحادثة ما تشغّل أكواد الصفحة، فلازم تكون هذي المعلومات مكتوبة في الملف نفسه. يقرأ المنشور للعامة فقط.
-import fs from 'fs';
+import fs from 'fs'; import { createHash } from 'crypto';
 const SITE = 'https://shathrat101.web.app', ROOT = 'https://firestore.googleapis.com/v1/projects/shathrat-e6f6e/databases/(default)/documents';
 const again = async f => { for (let n = 5; ; n--) try { return await f(); } catch (e) { if (n < 2) throw e; await new Promise(r => setTimeout(r, 1200)); } };
 const ask = (u, o) => again(async () => { const r = await fetch(u, { ...o, signal: AbortSignal.timeout(20000) }); if (r.status === 403 || r.status === 404) return null; if (!r.ok) throw Error(r.status); return r; });
@@ -19,14 +19,15 @@ const list = (await r.json()).filter(x => x.document).map(x => ({ id: x.document
 if (!list.length) throw Error('empty list'); // ما ننشر بدون صفحات بالغلط
 const base = fs.readFileSync('blog.html', 'utf8'), head = /<title>[\s\S]*?<meta property="og:image:height"[^>]*>/; if (!head.test(base)) throw Error('head');
 fs.rmSync('dist/blog', { recursive: true, force: true }); fs.mkdirSync('dist/blog'); fs.mkdirSync('dist/og', { recursive: true });
-const files = new Set(['blog.jpg']);
+const files = new Set(['blog.jpg']), marks = {};
 await Promise.all(list.map(async a => {
   const shot = await ask(`${ROOT}/shots/${a.id}~og`), file = `dist/og/${a.id}.jpg`; let pic = shot && jpg(val((await shot.json()).fields?.src));
+  marks[a.id] = [pic ? createHash('sha256').update(pic).digest('hex') : ''];
   if (!pic && !fs.existsSync(file)) { const live = await ask(`${SITE}/og/${a.id}.jpg`); pic = live && /jpeg/.test(live.headers.get('content-type')) ? Buffer.from(await live.arrayBuffer()) : jpg(a.thumb); }
   if (pic) fs.writeFileSync(file, pic);
   files.add(a.id + '.jpg');
   const has = fs.existsSync(file), img = `${SITE}/og/${has ? a.id : 'blog'}.jpg`, t = safe(`${a.title}`), d = safe(short((a.sub || '').trim().replace(/\s*\n\s*/g, '، ') || line(a.html || '').split('\n').map(x => x.trim()).find(x => x.length > 40) || 'شَذرات المِحبرة'));
-  fs.writeFileSync(`dist/blog/${a.id}.html`, base.replace(head, () => `<title>${t} | شَذرات المِحبرة</title>
+  const page = base.replace(head, () => `<title>${t} | شَذرات المِحبرة</title>
 <meta name="description" content="${d}">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="شَذرات المِحبرة">
@@ -36,7 +37,11 @@ await Promise.all(list.map(async a => {
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:image" content="${img}">
 <meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">`));
+<meta property="og:image:height" content="630">`);
+  fs.writeFileSync(`dist/blog/${a.id}.html`, page); marks[a.id].push(page);
 }));
 for (const f of fs.readdirSync('dist/og')) if (!files.has(f)) fs.rmSync('dist/og/' + f); // المخفي ما تبقى له صورة
+// بصمة المنشور: التحديث التلقائي يقارنها باللي في الموقع، وما ينشر إلا إذا تغيّر شي
+fs.writeFileSync('dist/pages.json', JSON.stringify({ n: list.length, mark: createHash('sha256').update(JSON.stringify(Object.keys(marks).sort().map(k => [k, ...marks[k]]))).digest('hex') }));
 console.log(`${list.length} صفحة`);
+if (process.env.GITHUB_OUTPUT) { const live = await ask(`${SITE}/pages.json`), same = live && await live.text() === fs.readFileSync('dist/pages.json', 'utf8'); fs.appendFileSync(process.env.GITHUB_OUTPUT, `changed=${!same}\n`); console.log(same ? 'ما تغيّر شي' : 'فيه جديد'); }

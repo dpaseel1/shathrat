@@ -1,0 +1,33 @@
+# كل نص ساعة: إذا انتشر عدد جديد أو تعدّل أو انخفى، ينشر الموقع عشان يتحدّث شكل رابطه.
+# المفتاح FIREBASE_HOSTING_KEY ينشر الموقع فقط، وما يوصل للمسودات ولا للمشتركين.
+name: تحديث روابط الأعداد
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: pages
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: look
+        run: mkdir -p dist/og && cp og-blog.jpg dist/og/blog.jpg && node tools/pages.mjs
+      - if: steps.look.outputs.changed == 'true'
+        env:
+          KEY: ${{ secrets.FIREBASE_HOSTING_KEY }}
+        run: |
+          umask 077
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          printf '%s' "$KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          unset KEY
+          npx -y firebase-tools@16.0.1 deploy --only hosting:shathrat101 --project shathrat-e6f6e --non-interactive

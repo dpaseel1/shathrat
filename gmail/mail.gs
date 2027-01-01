@@ -30,7 +30,11 @@ function doPost(e) {
     if (q.a === 'status') return reply(status());
     if (q.a === 'test') return reply(test(q, me));
     if (q.a === 'send') return reply(send(q));
-    if (q.a === 'hello') { if (MailApp.getRemainingDailyQuota() < 1) return reply({ err: 'full' }); hello(me, helloClean(q.w), SITE + '/blog'); return reply({ ok: true, to: me }); }
+    if (q.a === 'note') { // تجربة الترحيب أو التأكيد: للكاتبة نفسها فقط
+      if (!fine(q.m)) return reply({ err: 'what' });
+      if (MailApp.getRemainingDailyQuota() < 1) return reply({ err: 'full' });
+      note(me, Object.assign({}, q.m, { subject: 'تجربة: ' + q.m.subject }), SITE + '/blog', SITE + '/blog'); return reply({ ok: true, to: me });
+    }
     if (q.a === 'stats') return reply(stats());
     if (q.a === 'add') return reply(add(q));
     if (q.a === 'del') return reply(del(q));
@@ -76,6 +80,8 @@ function join(q) {
     if (old) drop(old);
     put({ key: key, email: email, state: WAIT, since: now, last: '' });
     const url = SITE + '/blog#sub=' + key;
+    const d = design();
+    if (d && fine(d.sure) && d.sure.html.indexOf('{{go}}') > 0) { note(email, d.sure, url, SITE + '/blog'); return { ok: true }; }
     MailApp.sendEmail({ to: email, name: NAME, subject: 'أكّد اشتراكك في شَذرات المِحبرة',
       body: 'أهلًا بك يا صديقنا..\n\nبقيت خطوةٌ لتصلك شَذراتنا، افتح الرابط وأكّد اشتراكك:\n' + url + '\n\nوإن لم تطلب الاشتراك، فتجاهل هذه الرسالة ولن يصلك شيء.',
       htmlBody: shell('<p style="font-size:24px;font-weight:bold;margin:0 0 12px">أهلًا بك يا صديقنا..</p><p style="margin:0 0 24px">بقيت خطوةٌ لتصلك شَذراتنا، أكّد اشتراكك من هنا:</p><p style="margin:0 0 28px"><a class="go" href="' + url + '" style="display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:12px 30px;border-radius:8px">تأكيد الاشتراك</a></p>', 'وإن لم تطلب الاشتراك، فتجاهل هذه الرسالة ولن يصلك شيء.') });
@@ -87,30 +93,23 @@ function confirm(q) {
   let fresh = null;
   const out = locked(() => { const r = byKey(q.key); if (!r) return { err: 'old' }; if (r.state !== ON) { r.state = ON; r.since = Date.now(); put(r); fresh = r; } return { ok: true }; });
   // الترحيب مرة وحدة، أول ما يأكّد. وإذا تعذّر إرساله يبقى اشتراكه صحيح
-  if (fresh) try { const w = helloText(); if (OPEN && w.helloOn && MailApp.getRemainingDailyQuota() > 0) hello(fresh.email, w, SITE + '/blog#no=' + fresh.key); } catch (x) { console.error(x); }
+  if (fresh) try { const d = OPEN && design(); if (d && d.on === true && fine(d.hello) && d.hello.html.indexOf('{{no}}') > 0 && MailApp.getRemainingDailyQuota() > 0) note(fresh.email, d.hello, SITE + '/blog?from=mail', SITE + '/blog#no=' + fresh.key); } catch (x) { console.error(x); }
   return out;
 }
 
-// ---------- الرسالة الترحيبية: كلامها من صفحة «شكل المدونة» ----------
-const HELLO = { helloOn: false, helloSubject: 'أهلًا بك في شَذرات المِحبرة', helloTitle: 'أهلًا بك بيننا..', helloText: 'سعدنا بانضمامك، ومن اليوم لك في هذه المساحة الدافئة مكان..\n\nستصلك شَذراتنا في بريدك فور نشرها، وإن شغلتك الأيام عنها، فهي تنتظرك حتى تعود.\n\nوإلى أن نلتقي في العدد القادم، هذا آخر ما خطّته محبرتنا:', helloBtn: 'اقرأ العدد الأخير', helloSign: 'مع كل الامتنان،\nومضة، وأثر..' };
-function helloClean(s) {
-  const out = {}; Object.keys(HELLO).forEach(k => { const v = s && s[k]; out[k] = typeof v === typeof HELLO[k] ? (k === 'helloOn' ? v : v.slice(0, 20000)) : HELLO[k]; });
-  out.helloSubject = out.helloSubject.replace(/\s+/g, ' ').trim().slice(0, 200) || HELLO.helloSubject; return out;
-}
-function helloText() {
+// ---------- الترحيب والتأكيد: جاهزة من صفحة «النشرة» في الموقع، وما يكتبها إلا الكاتبتان ----------
+function design() {
   try {
-    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/shots/site', { muteHttpExceptions: true });
-    if (r.getResponseCode() === 200) return helloClean(JSON.parse(JSON.parse(r.getContentText()).fields.json.stringValue));
+    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/shots/mail', { muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) return JSON.parse(JSON.parse(r.getContentText()).fields.notes.stringValue);
   } catch (x) { console.error(x); }
-  return helloClean({});
+  return null;
 }
-function hello(to, w, no) {
-  const para = t => safe(t.trim()).replace(/\n/g, '<br>'), url = SITE + '/blog?from=mail';
-  const text = w.helloText.split(/\n\s*\n/).filter(t => t.trim()).map(t => '<p style="margin:0 0 18px">' + para(t) + '</p>').join('');
-  MailApp.sendEmail({ to: to, name: NAME, subject: w.helloSubject,
-    body: [w.helloTitle, w.helloText, w.helloBtn && w.helloBtn + ': ' + url, w.helloSign, 'إلغاء الاشتراك: ' + no].filter(Boolean).join('\n\n'),
-    htmlBody: shell((w.helloTitle ? '<p class="hd" style="font-size:30px;font-weight:bold;color:#8b0a1a;margin:0 0 14px">' + para(w.helloTitle) + '</p>' : '') + text + (w.helloBtn ? '<p style="margin:8px 0 28px"><a class="go" href="' + url + '" style="display:inline-block;background:#5b0e14;color:#efe6cf;text-decoration:none;padding:10px 30px;border-radius:8px">' + safe(w.helloBtn) + '</a></p>' : '') + (w.helloSign ? '<p class="hd" style="margin:0 0 28px;font-size:22px;color:#8b0a1a">' + para(w.helloSign) + '</p>' : ''),
-      '<a class="mt" href="' + url + '" style="color:#7c4a45">موقع شَذرات المِحبرة</a> · <a class="mt" href="' + no + '" style="color:#7c4a45">إلغاء الاشتراك</a>') });
+const fine = m => !!m && typeof m.subject === 'string' && !!m.subject.trim() && m.subject.length < 250 && typeof m.html === 'string' && m.html.length > 50 && m.html.length < 100000 && typeof m.text === 'string' && m.text.length < 50000;
+const sender = m => (typeof m.from === 'string' && m.from.replace(/[\r\n<>"]/g, '').trim().slice(0, 80)) || NAME;
+function note(to, m, go, no) {
+  const fill = t => t.split('{{go}}').join(go).split('{{no}}').join(no);
+  MailApp.sendEmail({ to: to, name: sender(m), subject: m.subject, body: fill(m.text), htmlBody: fill(m.html) });
 }
 const leave = q => locked(() => { const r = byKey(q.key); if (r) { drop(r); if (r.state === ON) props().setProperty('gone', String(+(props().getProperty('gone') || 0) + 1)); } return { ok: true }; }); // ينحذف إيميله بالكامل
 
@@ -165,15 +164,17 @@ function status() {
   return { ok: true, n: on.length, left: MailApp.getRemainingDailyQuota(), sent: sentIds().map(x => x.id), job: j && { id: j.id, done: on.filter(r => r.last === j.id).length, bad: j.bad || 0 } };
 }
 function check(q) {
-  return typeof q.id === 'string' && /^[\w-]{1,60}$/.test(q.id) && typeof q.subject === 'string' && q.subject.trim() && q.subject.length < 250 && typeof q.html === 'string' && q.html.length < 400000 && q.html.indexOf('{{no}}') > 0 && typeof q.text === 'string' && q.text.length < 400000 && /^[A-Za-z0-9+/=]{100,900000}$/.test(q.head || '');
+  return typeof q.id === 'string' && /^[\w-]{1,60}$/.test(q.id) && typeof q.subject === 'string' && q.subject.trim() && q.subject.length < 250 && typeof q.html === 'string' && q.html.length < 400000 && q.html.indexOf('{{no}}') > 0 && typeof q.text === 'string' && q.text.length < 400000 && (q.head ? /^[A-Za-z0-9+/=]{100,900000}$/.test(q.head) : q.html.indexOf('cid:head') < 0);
 }
 function post(to, m, no) {
-  MailApp.sendEmail({ to: to, name: NAME, subject: m.subject, body: m.text.split('{{no}}').join(no), htmlBody: m.html.split('{{no}}').join(no), inlineImages: { head: Utilities.newBlob(Utilities.base64Decode(m.head), 'image/jpeg', 'shathrat.jpg') } });
+  const o = { to: to, name: sender(m), subject: m.subject, body: m.text.split('{{no}}').join(no), htmlBody: m.html.split('{{no}}').join(no) };
+  if (m.head) o.inlineImages = { head: Utilities.newBlob(Utilities.base64Decode(m.head), 'image/jpeg', 'shathrat.jpg') };
+  MailApp.sendEmail(o);
 }
 function test(q, me) {
   if (!check(q)) return { err: 'what' };
   if (MailApp.getRemainingDailyQuota() < 1) return { err: 'full' };
-  post(me, { subject: 'تجربة: ' + q.subject, html: q.html, text: q.text, head: q.head }, SITE + '/blog'); return { ok: true, to: me };
+  post(me, { from: q.from, subject: 'تجربة: ' + q.subject, html: q.html, text: q.text, head: q.head }, SITE + '/blog'); return { ok: true, to: me };
 }
 function send(q) {
   if (!check(q)) return { err: 'what' };
@@ -181,7 +182,7 @@ function send(q) {
     if (job()) return { err: 'busy' };
     if (sentIds().some(x => x.id === q.id)) return { err: 'twice' }; // العدد ما ينرسل مرتين
     if (!rows().some(r => r.state === ON)) return { err: 'none' };
-    const all = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify({ subject: q.subject, html: q.html, text: q.text, head: q.head }), 'text/plain', 'm')).getBytes()), bits = {};
+    const all = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify({ from: q.from, subject: q.subject, html: q.html, text: q.text, head: q.head }), 'text/plain', 'm')).getBytes()), bits = {};
     if (all.length > 230000) return { err: 'big' }; // مساحة الحفظ كلها ٥٠٠ ألف
     wipe(); let n = 0;
     for (let i = 0; i < all.length; i += 8000) bits['m:' + n++] = all.slice(i, i + 8000);

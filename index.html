@@ -170,9 +170,9 @@ dialog::backdrop{background:#260608cc}dialog img{max-width:100%;max-height:68vh;
  .app{display:block}
  aside{position:static;height:auto;flex-direction:row;align-items:center;padding:10px 16px;overflow-x:auto}
  aside .mark{padding:0;flex:none}aside .mark b{font-size:40px;height:42px}aside .mark span{display:none}
- aside #new{width:auto;flex:none;order:0}aside nav{display:flex}aside nav button{width:auto;white-space:nowrap;padding:5px 12px}
+ aside #new{width:auto;flex:none;order:0}aside nav{display:flex;flex:none}aside nav button{width:auto;flex:none;white-space:nowrap;padding:5px 12px}
 }
-@media(max-width:560px){.bayt{grid-template-columns:1fr}.bayt input+input{text-align:end}.verse img{display:none}.prev{grid-template-columns:1fr 1fr;gap:12px}.prev figcaption{flex-direction:column;align-items:stretch}.tabs button{padding:6px 10px;font-size:19px}th,td{padding:6px 3px}td button{font-size:16px}}
+@media(max-width:560px){.bayt{grid-template-columns:1fr}.bayt input+input{text-align:end}.verse img{display:none}.prev{grid-template-columns:1fr 1fr;gap:12px}.prev:has(>:only-child){grid-template-columns:1fr}.prev figcaption{flex-direction:column;align-items:stretch}.tabs button{padding:6px 10px;font-size:19px}th,td{padding:6px 3px}td button{font-size:16px}}
 @media(max-width:600px){.fmt .menu{position:static}.fmt .drop{inset-inline:10px auto}}
 body.wide .app{grid-template-columns:minmax(0,1fr)}body.wide aside{display:none}body.wide .wrap{max-width:1600px}body.wide .sheets{grid-template-columns:minmax(0,1fr)}body.wide .sheet .page{min-height:62vh;padding-inline:clamp(18px,4vw,60px)}
 #selbar{position:fixed;z-index:9;display:flex;gap:4px;padding:5px;border-radius:10px;background:var(--wine);box-shadow:0 8px 24px #26060855}#selbar button{background:none;color:var(--sand);white-space:nowrap}#selbar button:hover{background:var(--wine2);filter:none}

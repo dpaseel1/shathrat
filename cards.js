@@ -3,6 +3,7 @@ const THEMES = {
   dark:  { name: 'برغندي', bg: '#5b0e14', sw: '#682225', ln: '#a77f73', ink: '#e5dbc0', sub: '#c9b98e' },
   light: { name: 'بيج',    bg: '#fffbd6', sw: '#f5e6c6', ln: '#bf766f', ink: '#8b0a1a', sub: '#5b0e14' },
   pink:  { name: 'وردي',   bg: '#f0cfcb', sw: '#e7bebb', ln: '#b8636a', ink: '#8b0a1a', sub: '#5b0e14' },
+  oud:   { name: 'عودي',   bg: '#260608', sw: '#5a2127', ln: '#260608', ink: '#efe6cf', sub: '#efe6cf' },
 };
 const SIZES = {
   '3x4':  { name: 'منشور 3:4', w: 1080, h: 1440 },
@@ -164,9 +165,53 @@ function ground(x, W, H, t, k, watermark) {
 
 const ar = n => Number(n).toLocaleString('ar-EG', { useGrouping: false });
 
+// غلاف المجلة: نفس غلاف المدونة. الصورة تملأ الغلاف، الاسم بعرضه، وظل عودي ورا الكلام فقط
+const monthOf = d => { const [y, m, a] = (d || '').split('-').map(Number); return a ? new Date(y, m - 1, a).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' }) : ''; };
+/** صورة بملء مساحة. pos من ٠ إلى ١٠٠: الجزء اللي يبان من الصورة إذا انقصّت */
+function fillPhoto(x, img, W, H, pos = 50) {
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = Math.max(W / iw, H / ih);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, (W - iw * k) * pos / 100, (H - ih * k) * pos / 100, iw * k, ih * k);
+}
+let lastPhoto = {};
+async function withPhoto(spec) {
+  if (!spec.photo) return spec;
+  if (lastPhoto.src !== spec.photo) { const img = new Image(); img.src = spec.photo; await img.decode(); lastPhoto = { src: spec.photo, img }; }
+  return { ...spec, img: lastPhoto.img };
+}
+function magazine(spec, t, W, H) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), u = Math.min(W, H * .8) / 100, off = H > 1700 ? 130 : 0, oud = a => `rgba(38,6,8,${a})`;
+  const text = (s, size, px, y, align) => { x.font = `${size}px ${FACE}`; x.textAlign = align; x.fillText(s, px, y); };
+  const wide = (s, size) => { x.font = `${size}px ${FACE}`; return x.measureText(s).width; };
+  x.direction = 'rtl'; x.fillStyle = t.bg; x.fillRect(0, 0, W, H);
+  if (spec.img) fillPhoto(x, spec.img, W, H, spec.pos);
+  else {
+    const g = x.createLinearGradient(W * .37, 0, W * .63, H);
+    g.addColorStop(0, '#4a1319'); g.addColorStop(.48, '#360a0f'); g.addColorStop(1, t.bg);
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = t.sw; x.font = `${56 * u}px ${FACE}`; x.textAlign = 'center';
+    const m = x.measureText('ش'); x.fillText('ش', W / 2, H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  }
+  const shade = (y0, y1, stops) => { const g = x.createLinearGradient(0, y0, 0, y1); stops.forEach(([p, a]) => g.addColorStop(p, oud(a))); x.fillStyle = g; x.fillRect(0, Math.min(y0, y1), W, Math.abs(y1 - y0)); };
+  shade(0, 55 * u + off, [[0, .9], [.32, .75], [.61, .4], [1, 0]]);
+  shade(H, H - 47.5 * u - off, [[0, .9], [.53, .5], [1, 0]]);
+  x.fillStyle = t.ink;
+  text('شَذرات المِحبرة', 16.4 * u, W / 2, 20 * u + off, 'center');
+  const side = 7 * u, room = W - 2 * side, base = H - 8.6 * u - off, title = (spec.title || '').trim(), mo = monthOf(spec.date), mw = wide(mo, 5 * u);
+  const one = Math.min(9.5 * u, 9.5 * u * (room - mw - 4 * u) / (wide(title, 9.5 * u) || 1));
+  if (one >= 8 * u) { text(title, one, W - side, base, 'right'); text(mo, 5 * u, side, base, 'left'); }
+  else { // العنوان الطويل ياخذ سطره كامل، والتاريخ تحته
+    text(mo, 5 * u, W - side, base + 1.4 * u, 'right');
+    text(title, Math.min(8 * u, 8 * u * room / wide(title, 8 * u)), W - side, base - 6.4 * u, 'right');
+  }
+  return [c];
+}
+
 /** يرجّع مصفوفة canvas: صورة وحدة، أو أكثر إذا النص طويل. */
 function compose(spec, theme, sizeKey, zoom = 1) {
   const t = THEMES[theme], { w: W, h: H } = SIZES[sizeKey];
+  if (spec.magazine) return magazine(spec, t, W, H);
   const k = H < 1200 ? .72 : 1, off = H > 1700 ? 130 : 0;
   const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
   const probe = mk().getContext('2d');
@@ -242,6 +287,7 @@ const KINDS = {
     spec: d => ({ title: d.topic, titleSize: 128, diamonds: true, watermark: true, blocks: [
       ...(d.kind && d.kind !== 'bayt' ? [{ text: d.idea, size: 58, lh: 1.45 }] : [{ text: d.sadr, size: 62, align: 'right', gap: 0 }, { text: d.ajz, size: 62, align: 'left', gap: 14 }]),
       { text: d.poet, size: 38, sub: true, gap: 60 }] }) },
+  mag: { name: 'غلاف المجلة', themes: ['oud'], spec: d => ({ magazine: true, title: d.title, date: d.date, photo: d.photo, pos: d.pos ?? 50 }) },
   essay: { name: 'نص', themes: ['dark', 'light'],
     spec: d => ({ title: d.title || d.topic, titleSize: 92, sub: d.pen && `بقلم: ${d.pen}`, blocks: [
       { text: d.text, paras: d.paras, size: 48, align: 'right', pad: 250, justify: true, lh: 1.42 }] }) },

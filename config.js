@@ -12,4 +12,4 @@ window.MAIL = 'https://script.google.com/macros/s/AKfycbzKhQpYOFqZGGUTw5SfwnD54c
 // خانة الاشتراك في المدونة: false مخفية عن الناس، true ظاهرة
 window.MAIL_OPEN = false;
 // روابطكم في أسفل المدونة. اللي تتركونه فاضي ما يظهر.
-window.LINKS = { kitabh: 'https://shathrat101.kitabh.com', substack: 'https://substack.com/@shathrat101', instagram: 'https://www.instagram.com/shathrat101' };
+window.LINKS = { kitabh: 'https://shathrat101.kitabh.com', substack: 'https://substack.com/@shathrat101', instagram: 'https://www.instagram.com/shathrat101', whatsapp: 'https://whatsapp.com/channel/0029VbEXAw31yT29IKUeNp1u' };

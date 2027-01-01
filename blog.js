@@ -97,7 +97,7 @@ document.addEventListener('click', e => {
 if (window.HAIL) dress(); else document.addEventListener('load', e => { if (e.target.id === 'art') dress(); }, true);
 // روابط الحسابات
 const L = window.LINKS || {};
-document.getElementById('links').innerHTML = [['kitabh', 'النشرة على كتابة'], ['substack', 'سبستاك'], ['instagram', 'انستغرام']].filter(([k]) => /^https:\/\//.test(L[k] || '')).map(([k, n]) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n}</a>`).join('');
+document.getElementById('links').innerHTML = [['kitabh', 'النشرة على كتابة'], ['substack', 'سبستاك'], ['instagram', 'انستغرام'], ['whatsapp', 'قناة الواتس']].filter(([k]) => /^https:\/\//.test(L[k] || '')).map(([k, n]) => `<a href="${esc(L[k])}" target="_blank" rel="noopener">${n}</a>`).join('');
 // الاشتراك بالبريد
 if (window.MAIL && window.MAIL_OPEN) {
   const f = document.getElementById('joinForm'), i = document.getElementById('joinMail'), s = document.getElementById('joinSay');

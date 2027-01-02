@@ -43,12 +43,8 @@ function mailBody(a, m) {
   if (!m.bodyAll) [...d.children].slice(m.bodyN).forEach(e => e.remove());
   css('p', 'margin:0 0 14px'); css('h2,h3', `font-weight:${m.hBold ? 'bold' : 'normal'};color:${m.d3};margin:32px 0 10px;line-height:1.5`); css('h2', `font-size:${m.hSize}px`); css('h3', `font-size:${Math.round(m.hSize * .86)}px`); css('a', `color:${m.d3}`);
   d.querySelectorAll('h2,h3,a').forEach(e => e.classList.add('hd'));
-  // الأبيات: اقتباس كل أسطره قصيرة. مايلة ومن اليمين. والأحاديث والنقولات الطويلة تبقى مستقيمة
-  d.querySelectorAll('blockquote').forEach(q => {
-    const l = (q.children.length ? [...q.children] : [q]).map(e => e.textContent.trim()).filter(Boolean);
-    if (l.length && l.every(t => t.length <= 95)) { q.style.cssText = 'margin:18px 0;padding:0;border:0;text-align:right' + (m.verse ? ';font-style:italic' : ''); q.querySelectorAll('p').forEach(p => { p.style.textAlign = 'right'; p.style.marginBottom = '6px'; }); }
-    else { q.style.cssText = 'margin:18px 0;padding:0 16px 0 0;border:0;border-right:3px solid ' + m.d5; q.classList.add('ln'); }
-  });
+  // الاقتباس بخطه الجانبي فقط. الميلان والمحاذاة من تنسيق الكاتبة، وما ينضاف شي من عندنا
+  d.querySelectorAll('blockquote').forEach(q => { if (/none/.test(q.style.borderStyle + q.style.border)) return; q.style.cssText = 'margin:18px 0;padding:0 16px 0 0;border:0;border-right:3px solid ' + m.d5; q.classList.add('ln'); });
   // أخف وزن للرسالة: الاتجاه يجي من الورقة نفسها، والتنسيق بدون فراغات. جيميل يخفي ذيل الرسالة إذا زاد حجمها عن ١٠٠ كيلوبايت
   d.querySelectorAll('[dir=rtl]').forEach(e => e.removeAttribute('dir')); d.querySelectorAll('[style]').forEach(e => e.setAttribute('style', e.style.cssText.replace(/([:;,]) +/g, '$1').replace(/\b0px/g, '0').replace(/;$/, '')));
   return [d.innerHTML, inks.map((c, n) => `.i${n}{color:${c}!important}`).join('')];
@@ -83,7 +79,7 @@ async function mailBuild(a, origin, m = mailClean(), draft) {
   const box = (t, top = 10) => `<div style="padding:${top}px 24px">${t}</div>`, P = {
     cover: m.headOn ? `<a href="${url}?from=mail"><img src="cid:head" data-k="headName" alt="${richEsc(`${m.headName}: ${title}`)}" width="${m.width}" style="display:block;width:100%;height:auto;border:0"></a>` : box(`<p class="hd" data-k="headOn" style="margin:12px 0 0;font-size:${m.hSize + 8}px;line-height:1.4;${m.hBold ? 'font-weight:bold;' : ''}color:${m.d3}">${richEsc(title)}</p>${by ? `<p class="mt" data-k="headOn" style="margin:0;font-size:${m.size - 3}px;color:${m.d4}">${richEsc(by)}</p>` : ''}`),
     hi: m.hi.trim() && box(`<p data-k="hi" style="margin:0">${mailPara(m.hi)}</p>`),
-    sub: m.subOn && sub && box(`<p class="mt" data-k="subOn" dir="rtl" style="margin:0;text-align:right;${m.verse ? 'font-style:italic;' : ''}font-size:${m.size + 2}px;color:${m.d4}">${mailPara(sub)}</p>`),
+    sub: m.subOn && sub && box(`<p class="mt" data-k="subOn" dir="rtl" style="margin:0;text-align:right">${mailPara(sub)}</p>`),
     body: box(`<div data-k="bodyAll">${body}</div>`), btn: m.btnOn && m.btnText.trim() && box(mailBtn(m, go, m.btnText, 'btnText')),
     extra: (m.exTitle + m.exText + (m.exUrl && m.exLink)).trim() && box(`${m.exTitle.trim() ? `<p class="hd" data-k="exTitle" style="margin:0 0 6px;font-size:${Math.round(m.hSize * .86)}px;${m.hBold ? 'font-weight:bold;' : ''}color:${m.d3}">${richEsc(m.exTitle)}</p>` : ''}${m.exText.trim() ? `<p data-k="exText" style="margin:0 0 6px">${mailPara(m.exText)}</p>` : ''}${m.exUrl && m.exLink.trim() ? `<p style="margin:0"><a class="hd" data-k="exLink" href="${richEsc(m.exUrl)}" style="color:${m.d3}">${richEsc(m.exLink)}</a></p>` : ''}`),
     sign: m.sign.trim() && box(`<p class="hd" data-k="sign" style="margin:0;color:${m.d3}">${mailPara(m.sign)}</p>`),

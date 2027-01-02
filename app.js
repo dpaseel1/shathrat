@@ -483,7 +483,7 @@ const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kin
 function article() { // عدد الكاتبة نفسها، ببدايته وتنسيقه
   const s = get('sheets', mine()), o = ownTop(); // البيت يطلع إذا اختارته في المعاينة فقط
   return {
-    html: `<div dir="rtl">${o ? `<blockquote dir="rtl"><p>${esc(o).replace(/\n/g, '<br>')}</p></blockquote>` : ''}${richClean(wordsOff(htmlOf(s), s, esc), { out: true })}</div>`,
+    html: `<div dir="rtl">${o ? `<p dir="rtl">${esc(o).replace(/\n/g, '<br>')}</p>` : ''}${richClean(wordsOff(htmlOf(s), s, esc), { out: true })}</div>`,
     text: [o, plain(wordsOff(s?.text, s))].filter(Boolean).join('\n\n'),
   };
 }
@@ -575,25 +575,24 @@ async function mailOpen() {
   if (!ownTitle()) return toast('اكتبي عنوان عددك أول');
   sync('نجهّز المعاينة…'); openArchive();
   try { const d = await db.get('shots/mail'); post = { cur, design: mailClean(JSON.parse(d?.json || '{}')), night: false }; await postDraw(); } catch { return toast('ما قدرنا نجهّز المعاينة. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
-  const v = ownVerse(), top = ownTop(); $('#postName').value = ownTitle(); $('#postTop').checked = !!top; $('#postTop').parentNode.hidden = !v && !top; $('#postTop').nextElementSibling.textContent = startOf(issue()) === 'bayt' ? 'حطّي البيت في أول العدد' : 'حطّي المقدمة في أول العدد';
+  $('#postName').value = ownTitle();
   $('#post').showModal(); $('#post').scrollTop = 0; postIntro(); mailGo(); mailStatus(true).then(() => $('#post').open && !$('#planDay') && mailGo());
 }
 function postIntro() {
-  const big = ownBytes();
+  const big = ownBytes(); topBtn();
   mailSay(big > 190000 ? 'الرسالة أطول من اللي يرسله جيميل. انشريها في المدونة، وقصّري نسخة البريد.' : big > 98000 ? 'عددك طويل جدًا، وجيميل يعرض أوله ثم كلمة «عرض الرسالة كاملة». باقي البرامج تعرضه كله.' : 'كذا توصل للمشترك. اضغطي على أي كلام وعدّليه، وينحفظ لحاله.');
 }
 // نفس شكل الرسالة على نص الورقة، عشان الكتابة ما تضيّع الألوان ولا الدوال
-const postCss = (m, n) => `<style>[data-k]{cursor:pointer}[data-k]:not(.ed):hover,.typing{outline:2px dashed currentColor;outline-offset:3px}.typing,.ed{cursor:text}.ed{outline:0;min-height:3em;overflow-wrap:anywhere}.ed>*{margin:0 0 14px}.ed :is(h2,h3){font-weight:${m.hBold ? 'bold' : 'normal'};color:${n ? m.n3 : m.d3};margin:32px 0 10px;line-height:1.5;font-size:${m.hSize}px}.ed h3{font-size:${Math.round(m.hSize * .86)}px}.ed a{color:${n ? m.n3 : m.d3}}.ed blockquote{margin:18px 0;${m.verse ? 'font-style:italic' : ''}}.ed blockquote>*{margin:0 0 6px}.ed blockquote.ln{font-style:normal;padding:0 16px 0 0;border-right:3px solid ${n ? m.n5 : m.d5}}.ed font[style*="--c"]{color:oklch(from var(--c) ${n ? 'max(l,.76)' : 'min(l,.55)'} c h)}.ed [style*=background-color]{color:#3d090d}.ed font[size="2"]{font-size:13px}.ed font[size="5"]{font-size:24px}.ed font[size="6"]{font-size:32px}</style>`;
-const postQuotes = ed => ed.querySelectorAll('blockquote').forEach(q => { const l = (q.children.length ? [...q.children] : [q]).map(e => e.textContent.trim()).filter(Boolean); q.classList.toggle('ln', !(l.length && l.every(t => t.length <= 95))); });
+const postCss = (m, n) => `<style>[data-k]{cursor:pointer}[data-k]:not(.ed):hover,.typing{outline:2px dashed currentColor;outline-offset:3px}.typing,.ed{cursor:text}.ed{outline:0;min-height:3em;overflow-wrap:anywhere}.ed>*{margin:0 0 14px}.ed :is(h2,h3){font-weight:${m.hBold ? 'bold' : 'normal'};color:${n ? m.n3 : m.d3};margin:32px 0 10px;line-height:1.5;font-size:${m.hSize}px}.ed h3{font-size:${Math.round(m.hSize * .86)}px}.ed a{color:${n ? m.n3 : m.d3}}.ed blockquote{margin:18px 0}.ed blockquote>*{margin:0 0 14px}.ed blockquote:not([style*=none]){padding:0 16px 0 0;border-right:3px solid ${n ? m.n5 : m.d5}}.ed font[style*="--c"]{color:oklch(from var(--c) ${n ? 'max(l,.76)' : 'min(l,.55)'} c h)}.ed [style*=background-color]{color:#3d090d}.ed font[size="2"]{font-size:13px}.ed font[size="5"]{font-size:24px}.ed font[size="6"]{font-size:32px}</style>`;
 async function postDraw() {
   const at = post, m = await postMake(true); mailMsg = await postMake(); if (post !== at) return;
   const v = $('#postView'), root = v.shadowRoot || v.attachShadow({ mode: 'open' }), set = mailClean({ ...post.design, ...get('sheets', mine())?.letter }); // بعيد عن تنسيق الموقع
   root.innerHTML = letterHtml(m, post.night) + postCss(set, post.night);
   const ed = root.querySelector('[data-k=bodyAll]');
   if (ed && set.bodyAll && !readOnly) {
-    ed.innerHTML = richClean(htmlOf(get('sheets', mine()))); richTint(ed); postQuotes(ed); ed.className = 'ed'; ed.contentEditable = 'true'; ed.spellcheck = true; ed.setAttribute('aria-label', 'نص العدد');
+    ed.innerHTML = richClean(htmlOf(get('sheets', mine()))); richTint(ed); ed.className = 'ed'; ed.contentEditable = 'true'; ed.spellcheck = true; ed.setAttribute('aria-label', 'نص العدد');
     const first = document.createElement('div'); while (ed.firstChild && !(ed.firstChild.nodeType === 1 && /^(DIV|P|H2|H3|UL|OL|BLOCKQUOTE)$/.test(ed.firstChild.tagName))) first.append(ed.firstChild); if (first.textContent.trim()) ed.prepend(first);
-    ed.addEventListener('input', () => { const html = richClean(ed.innerHTML), text = richText(html), id = mine(); postQuotes(ed); keepOld(id, text); edit('sheets', id, { html, text, log: workLog(id, text) }, 500); const p = pageOf(id); if (p) { p.dataset.raw = html; p.innerHTML = richClean(html); blank(p); } postLater(); });
+    ed.addEventListener('input', () => { const html = richClean(ed.innerHTML), text = richText(html), id = mine(); keepOld(id, text); edit('sheets', id, { html, text, log: workLog(id, text) }, 500); const p = pageOf(id); if (p) { p.dataset.raw = html; p.innerHTML = richClean(html); blank(p); } postLater(); });
     ed.addEventListener('paste', e => { e.preventDefault(); const h = e.clipboardData.getData('text/html'), c = h && richClean(h, { squash: true }); document.execCommand('styleWithCSS', false, false); if (c) document.execCommand('insertHTML', false, c); else document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
   }
   $('#postNight').textContent = post.night ? 'شوفيها بالنهاري' : 'شوفيها بالليلي'; $('#postSubject').textContent = `يطلع في البريد: ${seeName(mailMsg.subject)}`;
@@ -603,13 +602,19 @@ async function postDraw() {
     if (/^head/.test(k)) return $('#postName').focus();
     const id = mine(), fd = MAIL_PARTS.flatMap(p => p[2]).find(x => x[0] === k), isTop = k === 'subOn'; if (!isTop && !(fd && isWords(fd[2]))) return;
     const own = { ...get('sheets', id)?.letter };
-    inlineEdit(el, k, isTop ? 'area' : fd[2], isTop ? ownTop() : own[k] ?? post.design[k], v => { if (isTop) edit('sheets', id, { top: v }, 500); else { if (v === post.design[k]) delete own[k]; else own[k] = v; edit('sheets', id, { letter: { ...own } }, 500); } }, () => setTimeout(() => { if (post) { $('#postTop').checked = !!ownTop(); postDraw().then(postIntro).catch(() => {}); } }));
+    inlineEdit(el, k, isTop ? 'area' : fd[2], isTop ? ownTop() : own[k] ?? post.design[k], v => { if (isTop) edit('sheets', id, { top: v }, 500); else { if (v === post.design[k]) delete own[k]; else own[k] = v; edit('sheets', id, { letter: { ...own } }, 500); } }, () => setTimeout(() => { if (post) { postDraw().then(postIntro).catch(() => {}); } }));
   });
 }
 // الأزرار تتبع التعديل: إذا تغيّر المنشور يطلع «حدّثي المدونة»
 const postLater = () => { clearTimeout(postT); postT = setTimeout(async () => { if (!post) return; try { mailMsg = await postMake(); } catch { return; } postIntro(); if (!$('#planDay')) mailGo(); }, 700); };
 const postName = v => { edit('sheets', mine(), { title: v }, 500); clearTimeout(postT); postT = setTimeout(() => post && postDraw().then(() => mailGo()).catch(() => {}), 600); };
-const postTop = on => { edit('sheets', mine(), { top: on ? ownVerse() : '' }); postDraw().then(() => mailGo()).catch(() => {}); };
+// البيت ينحط داخل النص كلام عادي، فيتنسّق مثل غيره
+function topBtn() { const b = $('#postTop'), t = ownTop(), v = ownVerse(), n = startOf(issue()) === 'bayt' ? 'البيت' : 'المقدمة'; b.textContent = t ? `خلّي ${n} جزء من النص عشان تنسّقينه` : `حطّي ${n} في أول النص`; b.hidden = readOnly || !t && (!v || bare(get('sheets', mine())?.text).includes(bare(v.split('\n')[0]))); }
+function postTop() {
+  const id = mine(), t = ownTop() || ownVerse(); if (!t) return;
+  putSheet(id, richClean(t.split('\n').map(l => `<div>${esc(l)}</div>`).join('') + '<div><br></div>' + htmlOf(get('sheets', id)))); edit('sheets', id, { top: '' });
+  return postDraw().then(() => { postIntro(); mailGo(); }).catch(() => {});
+}
 // قبل أي إرسال: الرسالة من آخر نسخة، وإذا العدد منشور واتغيّر تتحدّث صفحته معها
 async function postReady(send) {
   clearTimeout(postT); if (send && ownStale() && !await toBlog()) { mailSay('ما قدرنا نحدّث عددك في المدونة، وما انرسل شي. جرّبي مرة ثانية.'); return false; }
@@ -925,7 +930,7 @@ const TIES = {
   look: { name: ['flip'], navAbout: ['aboutOn'], navAsk: ['askOn'], title: ['titleSize', 'pin'], front: ['pin', 'lead', 'titleSize', 'c1', 'c2', 'c3', 'cream'], motto: ['mottoOn', '#motto'], shelf: ['cols', 'subs', 'find', '#shelf'], covers: ['cols', 'subs', '#shelf'],
     ...Object.fromEntries(['Title', 'Text', 'Btn'].flatMap(x => [['join' + x, ['joinOn', '#join']], ['ask' + x, ['askOn', '#ask']]])), foot: ['quill', 'footLine'], footName: ['quill'],
     ...Object.fromEntries(['kitabh', 'substack', 'instagram', 'whatsapp'].map(x => [x, [x + 'Url']])), ...Object.fromEntries(['Title', 'Head', 'Text', 'Sign'].map(x => ['about' + x, ['aboutOn']])), body: ['bodySize'], meta: ['mins'], page: ['@'] },
-  letter: { headName: ['headOn', 'headPhoto', 'headTitle', 'headDate', 'headPen', 'headMins', 'headH', 'h1', 'h2', 'hInk', '#cover'], headOn: ['hSize', 'hBold', 'headDate', 'headPen', 'headMins', '#cover'], hi: ['#hi'], subOn: ['verse', '#sub'], bodyAll: ['bodyN', 'size', 'lead', 'hSize', 'hBold', 'verse', '#body'], btnText: ['btnOn', 'btnUrl', 'btnR', '#btn'],
+  letter: { headName: ['headOn', 'headPhoto', 'headTitle', 'headDate', 'headPen', 'headMins', 'headH', 'h1', 'h2', 'hInk', '#cover'], headOn: ['hSize', 'hBold', 'headDate', 'headPen', 'headMins', '#cover'], hi: ['#hi'], subOn: ['#sub'], bodyAll: ['bodyN', 'size', 'lead', 'hSize', 'hBold', '#body'], btnText: ['btnOn', 'btnUrl', 'btnR', '#btn'],
     ...Object.fromEntries(['exTitle', 'exText', 'exLink'].map(x => [x, ['exUrl', '#extra']])), sign: ['#sign'], ...Object.fromEntries(['kitabh', 'substack', 'more'].map(x => [x, [x + 'Url']])), instagramOn: ['instagramUrl'], whatsappOn: ['whatsappUrl'],
     helloTitle: ['helloOn', 'helloSubject', 'noName', 'hSize', 'hBold'], helloText: ['helloOn', 'noName', 'size', 'lead'], helloBtn: ['helloUrl', 'btnR'], page: ['width', 'round', 'bgOn', '@'], bg: ['bgOn', '@'], from: [], subject: [], pre: [] },
 };
@@ -1254,7 +1259,7 @@ const ACT = {
   arcBack() { reading = ''; draw(true); scrollTo(0, 0); },
   arcType(t) { arcType = t; },
   arcPub: id => setPub(id, !get('archive', id).pub),
-  mailOpen: () => mailOpen(), postPub, postNight() { post.night = !post.night; return postDraw(); }, mailShut: () => { $('#post').close(); draw(true); }, mailAsk: () => mailGo(true), mailWhen: () => mailGo('when'), mailPlan, mailUnplan, mailBack: () => mailGo(), mailTest: () => mailDo('test'), mailSend: () => mailDo('send'),
+  mailOpen: () => mailOpen(), postPub, postTop, postNight() { post.night = !post.night; return postDraw(); }, mailShut: () => { $('#post').close(); draw(true); }, mailAsk: () => mailGo(true), mailWhen: () => mailGo('when'), mailPlan, mailUnplan, mailBack: () => mailGo(), mailTest: () => mailDo('test'), mailSend: () => mailDo('send'),
   async arcDel(id) { if (get('archive', id).pub && !await setPub(id, false)) return; reading = ''; drop('archive', id, 'انحذف من الأرشيف'); },
   arcCopy(id) { const h = (get('archive', id).html || '').replace(/⟦\d+⟧/g, ''); return copy(richPlain(h), richClean(h, { out: true })); },
   async arcSave(id) { const s = shotCache[id]; if (!s) return; await save(`${fname(get('archive', id.split('~')[0])?.title || 'شذرات')}-${+id.split('~')[1] + 1}.jpg`, await (await fetch(s)).blob()); },
@@ -1329,7 +1334,6 @@ document.addEventListener('input', e => {
 });
 for (const ev of ['pointerover', 'focusin', 'click']) document.addEventListener(ev, e => { const b = e.target.closest?.('[data-tip]'); if (b) $('#statTip').textContent = b.dataset.tip; });
 document.addEventListener('change', e => {
-  if (e.target.id === 'postTop') return postTop(e.target.checked);
   if (e.target.id === 'repKey') { repKey = e.target.value; return draw(true); }
   if (e.target.id === 'lookPage') { D().page = e.target.value; toolShut(); return lookFrame({ go: D().page }); }
   if (e.target.dataset?.who) return whoName(e.target);

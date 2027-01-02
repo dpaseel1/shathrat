@@ -26,7 +26,7 @@ const downloads = {
 const mailer = token => window.MAIL ? { call: async (a, d = {}) => {
   const body = JSON.stringify({ ...d, a, token: await token() });
   // بدون ترويسات، عشان يقبلها سكربت Google. والإعادة لغير الإرسال فقط، عشان ما تنرسل رسالة مرتين
-  for (let n = /^(status|stats|add|del|unplan)$/.test(a) ? 4 : 1; ; n--) try { const r = await fetch(window.MAIL, { method: 'POST', body }); if (!r.ok) throw r.status; return await r.json(); } catch (x) { if (n < 2) throw x; }
+  for (let n = /^(status|stats|add|del|unplan|name)$/.test(a) ? 4 : 1; ; n--) try { const r = await fetch(window.MAIL, { method: 'POST', body, keepalive: a === 'name' }); if (!r.ok) throw r.status; return await r.json(); } catch (x) { if (n < 2) throw x; }
 } } : null;
 
 // ---------- شاشة الدخول ----------

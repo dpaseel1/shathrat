@@ -648,8 +648,8 @@ async function mailUnplan() {
 let statS = null, statAt = 0, statFind = '', statNew = null;
 async function statsLoad(force) {
   if (!mail || (!force && Date.now() - statAt < 60000)) return;
-  statAt = Date.now();
-  try { const r = await mail.call('stats'); statS = r.ok ? r : { err: 1 }; } catch { statS = { err: 1 }; }
+  const from = statAt = Date.now();
+  try { const r = await mail.call('stats'); statS = r.ok ? r : { err: 1 }; if (r.ok) for (const [e, w] of nameWait) { if (w.done && w.done < from) nameWait.delete(e); else namePut(e, w.name); } } catch { statS = { err: 1 }; }
   if (tab() === 'stats' || tab() === 'people') draw();
 }
 const lastDays = n => Array.from({ length: n }, (_, i) => new Date(Date.now() + 108e5 - (n - 1 - i) * 864e5).toISOString().slice(0, 10)); // بتوقيت الرياض
@@ -741,7 +741,7 @@ function peopleView() {
   const name = id => get('archive', id)?.title || 'عدد محذوف', q = statFind.trim().toLowerCase(), who = m.people.filter(p => !q || p[0].includes(q) || bare(p[2]).includes(bare(q))).sort((a, b) => b[1] - a[1]);
   return wrap(`<dl class="nums">${[['المشتركون', m.people.length], ['ألغوا الاشتراك', m.gone]].map(([n, v]) => `<div><dt>${n}</dt><dd>${ar(v)}</dd></div>`).join('')}</dl>
   ${window.MAIL_OPEN ? '' : '<p class="tag">الاشتراك من المدونة مقفل لين تعتمدان فتحه.</p>'}
-  <section><h3>القائمة</h3><p class="tag">${m.people.length ? people(m.people.length) : 'ما عندكم مشتركين بعد'}. القائمة لكما فقط.${m.people.some(p => !p[2]) ? ` ${ar(m.people.filter(p => !p[2]).length)} بدون اسم، ويطلع لهم «${esc(noName)}» مكانه.` : ''}</p>
+  <section><h3>القائمة</h3><p class="tag">${m.people.length ? people(m.people.length) : 'ما عندكم مشتركين بعد'}. القائمة لكما فقط.<span id="nameLess">${nameLess(m.people)}</span></p>
     ${m.people.length > 6 ? '<input id="statFind" type="search" data-loose placeholder="ابحثي عن إيميل أو اسم" aria-label="بحث في المشتركين" autocomplete="off">' : ''}
     ${who.length ? `<ul class="who">${who.slice(0, 200).map(p => `<li><input class="nm" id="nm-${esc(p[0])}" data-who="${esc(p[0])}" value="${esc(p[2] || '')}" placeholder="الاسم" aria-label="اسم ${esc(p[0])}" maxlength="40" autocomplete="off"><span dir="ltr">${esc(p[0])}</span><small>${esc(nice(new Date(p[1] + 108e5).toISOString().slice(0, 10)))}</small><button class="quiet" data-act="statDel" data-id="${esc(p[0])}">${statNew?.del === p[0] ? 'متأكدة؟ احذفيه' : 'حذف'}</button></li>`).join('')}</ul>` : ''}
     <details class="margin" ${statNew?.list ? 'open' : ''}><summary>إضافة مشتركين</summary><p>اختاري الملف اللي نزّلتيه منهم، أو الصقي الإيميلات. ولو مع كل إيميل اسمه في نفس السطر، ينحفظ معه.</p>
@@ -788,13 +788,26 @@ async function statSave() {
   if (!r.ok) return toast('ما انضافوا. تأكدي من الإنترنت وجرّبي مرة ثانية.');
   statNew = null; toast(`انضاف ${ar(r.n)}${r.old ? `، و${ar(r.old)} موجودين من قبل` : ''}${r.names ? `، وكمّلنا ${ar(r.names)} اسم` : ''}${r.full ? `، و${ar(r.full)} زايدين عن الحد` : ''}${r.hi != null && r.n ? `. والترحيبية انرسلت إلى ${ar(r.hi)}` : ''}`); await statsLoad(true);
 }
+// الاسم يتحدّث فورًا، وحفظه عند أداة جيميل يكمل بالخلفية. nameWait: الأسماء اللي ما تأكد وصولها أو وصلت بعد آخر قراءة للقائمة
+const nameWait = new Map(), nameLess = l => { const n = l.filter(p => !p[2]).length; return n ? ` ${ar(n)} بدون اسم، ويطلع لهم «${esc(noName)}» مكانه.` : ''; };
+const namePut = (e, v) => { const p = statS?.people?.find(x => x[0] === e); if (p) p[2] = v; const t = $('#nameLess'); if (t && statS?.people) t.innerHTML = nameLess(statS.people); };
+const nameBusy = () => [...nameWait.values()].some(w => !w.done);
 async function whoName(i) {
-  const p = statS?.people?.find(x => x[0] === i.dataset.who), name = arName(i.value); if (!p) return;
+  const e = i.dataset.who, p = statS?.people?.find(x => x[0] === e), name = arName(i.value); if (!p) return;
   if (i.value.trim() && !name) { i.value = p[2] || ''; return toast('الاسم بحروف عربية، مثل نورة'); }
   i.value = name; if (name === (p[2] || '')) return;
-  let r; try { r = await mail.call('name', { email: p[0], name }); } catch { r = {}; }
-  if (r.ok) { p[2] = name; draw(true); toast(name ? `انحفظ الاسم: ${name}` : 'انشال الاسم'); } else { i.value = p[2] || ''; toast('ما انحفظ الاسم. جرّبي مرة ثانية.'); }
+  const w = nameWait.get(e), on = w && !w.done; nameWait.set(e, { name, was: on ? w.was : p[2] || '', done: 0 }); namePut(e, name); sync('يُحفظ…');
+  if (on) return; // الحفظ الشغّال ياخذ آخر اسم انكتب
+  for (let q; (q = nameWait.get(e)) && !q.done;) {
+    let r; try { r = await mail.call('name', { email: e, name: q.name }); } catch { r = {}; }
+    const now = nameWait.get(e); if (r.ok) { now.was = q.name; if (now === q || now.name === q.name) now.done = Date.now(); continue; }
+    if (now !== q) continue;
+    nameWait.delete(e); namePut(e, q.was); const x = [...main.querySelectorAll('.nm')].find(n => n.dataset.who === e); if (x && x !== document.activeElement) x.value = q.was;
+    toast(`ما انحفظ الاسم${q.name ? `: ${q.name}` : ''}. جرّبي مرة ثانية.`); if (!nameBusy()) sync('ما انحفظ الاسم', true); return;
+  }
+  if (!nameBusy()) sync(Object.keys(pend).length ? 'يُحفظ…' : 'محفوظ');
 }
+addEventListener('beforeunload', e => { if (nameBusy()) e.preventDefault(); });
 async function statDel(e) {
   if (statNew?.del !== e) { statNew = { del: e }; return; }
   statNew = null; let r; try { r = await mail.call('del', { email: e }); } catch { r = {}; }

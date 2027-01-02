@@ -4,6 +4,9 @@ const THEMES = {
   light: { name: 'بيج',    bg: '#fffbd6', sw: '#f5e6c6', ln: '#bf766f', ink: '#8b0a1a', sub: '#5b0e14' },
   pink:  { name: 'وردي',   bg: '#f0cfcb', sw: '#e7bebb', ln: '#b8636a', ink: '#8b0a1a', sub: '#5b0e14' },
   oud:   { name: 'عودي',   bg: '#260608', sw: '#5a2127', ln: '#260608', ink: '#efe6cf', sub: '#efe6cf' },
+  // ألوان الهايلايت، وخلفيتها متدرّجة من top إلى bg
+  night: { name: 'عودي',   bg: '#260608', sw: '#4d1a20', ln: '#c9ab93', ink: '#efe6cf', sub: '#c9ab93', top: '#4a1319', mid: '#360a0f' },
+  day:   { name: 'بيج',    bg: '#f6e9c6', sw: '#e9d3a8', ln: '#bf766f', ink: '#8b0a1a', sub: '#8a4a45', top: '#fffdf0', mid: '#fffbd6' },
 };
 const SIZES = {
   '3x4':  { name: 'منشور 3:4', w: 1080, h: 1440 },
@@ -261,6 +264,17 @@ function compose(spec, theme, sizeKey, zoom = 1) {
   });
 }
 
+// الهايلايت: صفحات، وكل صفحة لها شكل. خانات الصفحة رقم i: النوع k، العنوان t، السطر الهادي s، الكلام b، الصورة i ونسبتها a، والترقيم num
+const PAGES = { icon: 'غلاف الهايلايت', open: 'افتتاحية أو ختام', text: 'كلام', list: 'قائمة' };
+const postOf = d => Array.from({ length: Math.min(20, Math.max(1, +d.n || 2)) }, (_, i) => ({ k: PAGES[d['k' + i]] ? d['k' + i] : i ? 'text' : 'open', t: d['t' + i] || '', s: d['s' + i] || '', b: d['b' + i] || '', i: d['i' + i] || '', a: +d['a' + i] || 1, num: !!d['num' + i] }));
+const postLines = b => b.split('\n').map(v => v.trim()).filter(Boolean);
+const postRow = v => { const m = /^(.*?)\s*[:：]\s*(.*)$/s.exec(v); return m ? [m[1], m[2]] : [v, '']; };
+const postNum = b => postLines(b).map((v, i) => `${ar(i + 1)}. ${v.replace(/^[\d٠-٩]+\s*[.)-]\s*/, '')}`).join('\n');
+/** كلام الصفحات بأسماء الخانات، وأسطر القائمة كل سطر بخانتين */
+function postVals(P) {
+  const V = {}; P.forEach((q, i) => { V['t' + i] = q.t; V['s' + i] = q.s; if (q.k === 'list') postLines(q.b).forEach((v, j) => { const [a, b] = postRow(v); V[`b${i}_${j}a`] = a; V[`b${i}_${j}b`] = b; }); else V['b' + i] = q.num ? postNum(q.b) : q.b; }); return V;
+}
+
 // القوالب: الفقرات الأربع + غلاف العدد + نص العدد
 const KINDS = {
   athar: { name: 'أثر', hint: 'آية أو حديث وشرحه', themes: ['dark', 'light'],
@@ -287,6 +301,7 @@ const KINDS = {
       ...(d.kind && d.kind !== 'bayt' ? [{ text: d.idea, size: 58, lh: 1.45 }] : [{ text: d.sadr, size: 62, align: 'right', gap: 0 }, { text: d.ajz, size: 62, align: 'left', gap: 14 }]),
       { text: d.poet, size: 38, sub: true, gap: 60 }] }) },
   mag: { name: 'غلاف المجلة', themes: ['oud'], spec: d => ({ magazine: true, title: d.title, date: d.date, photo: d.photo, pos: d.pos ?? 50 }) },
+  post: { name: 'هايلايت', themes: ['night', 'day'], spec: d => ({ story: postOf(d) }) },
   essay: { name: 'نص', themes: ['dark', 'light'],
     spec: d => ({ title: d.title || d.topic, titleSize: 92, sub: d.pen && `بقلم: ${d.pen}`, blocks: [
       { text: d.text, paras: d.paras, size: 48, align: 'right', pad: 250, justify: true, lh: 1.42 }] }) },

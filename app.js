@@ -125,7 +125,7 @@ function signature() {
   const t = tab();
   return JSON.stringify([loaded, readOnly, t, cur, pick, size, issues().map(i => [i.id, i.topic, i.date]),
     startOf(issue()), t === 'write' && [ls.get('wide'), side, all('remarks').filter(r => r.issue === cur).map(r => [r.id, r.state, r.to, r.text]), allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
-    t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf, c.photo?.length, c.type === 'design' && c.at]), sheets().map(s => s.id)],
+    t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.ok, c.mushaf, c.photo?.length, c.type === 'post' && postOf(c).map(q => [q.k, q.i, q.num]), c.type === 'design' && c.at]), sheets().map(s => s.id)],
     t === 'publish' && [mailS, arcOn, allSheets().map(s => [s.id, s.done, s.pub, penOf(s.by), get('archive', ownId(cur, s.by))?.pub]), issue()?.pub],
     t === 'home' && [arcOn, all('cards').map(c => [c.issue, c.ok]), issues().map(i => [i.id, i.pub, sheetState(i.id), get('archive', ownId(i.id))?.pub])],
     (t === 'stats' || t === 'people') && [statS, statFind, statNew, arcOn, repMode, repKey, repMode && [S.archive.size, S.suggest.size, all('people').map(p => p.pen)]],
@@ -159,7 +159,7 @@ function rebuild() {
 }
 function refresh() {
   main.querySelectorAll('[data-k]').forEach(e => {
-    const v = get(e.dataset.c, e.dataset.i)?.[e.dataset.k] ?? '';
+    const v = get(e.dataset.c, e.dataset.i)?.[e.dataset.k] || e.dataset.or || '';
     if (e.type === 'checkbox') e.checked = !!v;
     else if (e.type === 'range') { if (e !== document.activeElement) e.value = v || 1; }
     else if (e !== document.activeElement && e.value !== v) e.value = v;
@@ -330,7 +330,8 @@ function items() {
     out.push({ id: base, kind: t, name: KINDS[t].name });
     cards.filter(c => c.type === t && c.id !== base).sort((a, b) => a.id.localeCompare(b.id)).forEach((c, i) => out.push({ id: c.id, kind: t, name: `${KINDS[t].name} ${ar(i + 2)}`, extra: true }));
   }
-  out.push({ id: 'cover', kind: 'cover', name: 'غلاف العدد' }, { id: ownMag(), kind: 'mag', name: KINDS.mag.name });
+  out.push({ id: 'cover', kind: 'cover', name: 'غلاف العدد' }, { id: ownMag(), kind: 'mag', name: KINDS.mag.name }, { id: `${cur}~post`, kind: 'post', name: KINDS.post.name });
+  cards.filter(c => c.type === 'post' && c.id !== `${cur}~post`).sort((a, b) => a.id.localeCompare(b.id)).forEach((c, i) => out.push({ id: c.id, kind: 'post', name: `${KINDS.post.name} ${ar(i + 2)}`, extra: true }));
   for (const s of sheets()) if (s.text) out.push({ id: s.id, kind: 'essay', name: `نص ${penOf(s.by) || 'أنتِ'}` });
   return out;
 }
@@ -340,43 +341,77 @@ function dataOf(it) {
   if (it.kind === 'essay') { const s = get('sheets', it.id); return { ...s, text: wordsOff(s?.text, s), paras: s?.html ? richParas(wordsOff(s.html, s, esc)) : null, topic: s?.title || issue()?.topic, pen: penOf(s?.by) }; }
   return get('cards', it.id) || {};
 }
-const filled = it => { const d = dataOf(it); return it.kind === 'cover' ? !!(opener(d) || d.topic) : it.kind === 'essay' ? !!d.text : it.kind === 'mag' ? !!d.title?.trim() : KINDS[it.kind].fields.some(([k]) => k !== 'pen' && k !== 'intro' && d[k]?.trim()); };
+const filled = it => { const d = dataOf(it); return it.kind === 'post' ? postOf(d).some(q => q.t.trim() || q.b.trim() || q.i) : it.kind === 'cover' ? !!(opener(d) || d.topic) : it.kind === 'essay' ? !!d.text : it.kind === 'mag' ? !!d.title?.trim() : KINDS[it.kind].fields.some(([k]) => k !== 'pen' && k !== 'intro' && d[k]?.trim()); };
 const picked = () => { const l = items(); return l.find(i => i.id === pick) || l[0]; };
+
+// ---------- الهايلايت: صفحات تنكتب هنا، وتطلع صور ----------
+let postPg = 0, postSize = SIZES[ls.get('postSize')] ? ls.get('postSize') : '9x16';
+const postBy = it => it.kind === 'post' ? postSize : size, postAt = it => Math.min(postPg, postCount(it) - 1);
+const postCount = it => { const D = designOf(it); return D ? D.n : postOf(dataOf(it)).length; };
+/** بعد التعديل الحر ممكن ترتيب الصفحات يتغيّر، فنعرف الصفحة من خاناتها */
+const postField = (it, p) => { const D = designOf(it); if (!D) return p; const e = D.els.find(e => e.p === p && /^[tsb]\d+/.test(e.f || '')); return e ? parseInt(e.f.slice(1)) : -1; };
+function postForm(it) {
+  const P = postOf(dataOf(it)), p = postAt(it), own = !!designOf(it), i = postField(it, p), q = P[i], n = postCount(it), id = it.id, B = (act, t, off) => `<button class="quiet" data-act="${act}" data-id="${esc(id)}" ${off ? 'disabled' : ''}>${t}</button>`;
+  return `<div class="leafs" role="group" aria-label="صفحات الهايلايت">${Array.from({ length: n }, (_, j) => `<button data-act="postPage" data-id="${j}" aria-pressed="${j === p}" aria-label="صفحة ${ar(j + 1)}">${ar(j + 1)}</button>`).join('')}${own || n >= 20 || readOnly ? '' : B('postAdd', '+ صفحة')}</div>
+  ${!q ? '<p class="tag">هذي صفحة أضفتيها من المحرّر، فتعدّلينها منه.</p>' : `${own ? '' : `<label>شكل الصفحة<select data-c="cards" data-i="${esc(id)}" data-k="k${i}" data-or="${q.k}" data-again>${Object.entries(PAGES).map(([k, t]) => `<option value="${k}" ${q.k === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`}
+  <label>${q.k === 'icon' ? 'كلمة الغلاف' : 'العنوان'}${f('cards', id, 't' + i, { icon: 'من نحن', open: 'من نحن؟', text: 'عنوان الصفحة', list: 'ماذا نكتب؟' }[q.k])}</label>
+  ${q.k === 'icon' ? '' : `<label>سطر تحت العنوان${f('cards', id, 's' + i, 'اختياري')}</label>`}
+  ${q.k === 'text' ? `<label>الكلام${f('cards', id, 'b' + i, 'اكتبي هنا، وكل سطر فقرة', { rows: 6 })}</label>${own ? '' : `<label class="check"><input type="checkbox" data-c="cards" data-i="${esc(id)}" data-k="num${i}" data-again ${q.num ? 'checked' : ''}>رقّمي الأسطر</label><label>صورة<input type="file" id="postPic" accept="image/*"></label>${q.i ? `<div class="row">${B('postNoPic', 'شيلي الصورة')}</div>` : ''}`}` : ''}
+  ${q.k === 'list' ? `<label>القائمة${f('cards', id, 'b' + i, 'كل سطر: الاسم: الوصف', { rows: 6 })}</label><p class="tag">النقطتين تفصل السطر عمودين، مثل «موقعنا: الأعداد».</p>` : ''}`}
+  ${own ? '<p class="tag">صمّمتيه بحرية، فالصفحات والأسطر الجديدة والصور تنضاف من المحرّر.</p>' : n > 1 ? `<div class="row">${B('postUp', 'قدّميها', !p)}${B('postDown', 'أخّريها', p === n - 1)}${B('postDel', 'حذف الصفحة')}</div>` : ''}
+  <label>لون النشر<select data-c="cards" data-i="${esc(id)}" data-k="look" data-or="night">${KINDS.post.themes.map(t => `<option value="${t}" ${dataOf(it).look === t ? 'selected' : ''}>${THEMES[t].name}</option>`).join('')}</select></label>
+  <div class="row"><button class="quiet" data-act="extra" data-id="post">+ هايلايت ثاني</button>${it.extra ? `<button class="quiet" data-act="delCard" data-id="${esc(id)}">حذف الهايلايت</button>` : ''}</div>`;
+}
+const POSTKEYS = ['k', 't', 's', 'b', 'i', 'a', 'num'];
+/** يكتب الصفحات من جديد بترتيبها */
+function postWrite(id, P) {
+  const out = { n: P.length }, was = postOf(get('cards', id) || {}).length;
+  for (let i = 0; i < Math.max(P.length, was); i++) for (const k of POSTKEYS) out[k + i] = P[i]?.[k] ?? (k === 'num' ? false : k === 'a' ? 1 : '');
+  edit('cards', id, out); draw(true);
+}
+const postSet = (it, k, v) => { const m = /^b(\d+)_(\d+)([ab])$/.exec(k); if (!m) return edit('cards', it.id, { [k]: v }, 500); const L = postLines(dataOf(it)['b' + m[1]] || '').map(postRow), r = L[m[2]] ||= ['', '']; r[m[3] === 'a' ? 0 : 1] = v.replace(/\n/g, ' '); edit('cards', it.id, { ['b' + m[1]]: L.map(([a, b]) => b ? `${a}: ${b}` : a).join('\n') }, 500); };
+const postSwap = (id, by) => { const P = postOf(get('cards', id) || {}), p = postAt(picked()); if (!P[p + by]) return; [P[p], P[p + by]] = [P[p + by], P[p]]; postPg = p + by; postWrite(id, P); };
+async function postPhoto(file) {
+  const it = picked(), i = postField(it, postAt(it)); toast('نجهّز الصورة…');
+  try { const { id, img } = await putShot(file); edit('cards', it.id, { ['i' + i]: id, ['a' + i]: +(img.naturalWidth / img.naturalHeight).toFixed(4) }); draw(true); toast('انضافت الصورة'); } catch { toast('ما قدرنا نضيف الصورة. تأكدي من الإنترنت وجرّبي صورة JPG أو PNG.'); }
+}
 
 function imagesView() {
   const it = picked(), K = KINDS[it.kind], c = get('cards', it.id);
   const src = it.kind === 'cover' ? ['issues', cur] : it.kind === 'essay' ? ['sheets', it.id] : ['cards', it.id];
-  const zoomable = it.kind === 'mag' || designOf(it) || it.kind === 'essay' && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
+  const zoomable = it.kind === 'mag' || it.kind === 'post' || designOf(it) || it.kind === 'essay' && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
   const body = it.kind === 'cover' ? `<label>الموضوع${f('issues', cur, 'topic', 'موضوع العدد')}</label>${startFields().map(([k, l, ph, r]) => `<label>${l}${f('issues', cur, k, ph, { rows: r, label: l })}</label>`).join('')}`
     : it.kind === 'mag' ? `<label>عنوان عددك${f('sheets', mine(), 'title', issue()?.topic || 'عنوان عددك')}</label><div class="fld">تاريخ عددك${ownDateBox()}</div>
       <label>صورة الغلاف<input type="file" id="magPic" accept="image/*"></label>${c?.photo ? `<label>موضع الصورة<input type="range" min="0" max="100" step="1" id="magPos" data-c="cards" data-i="${esc(it.id)}" data-k="pos" aria-label="موضع الصورة"></label><div class="row"><button class="quiet" data-act="magClear" data-id="${esc(it.id)}">شيلي الصورة</button></div>` : '<p class="tag">بدون صورة يطلع الغلاف بالعودي وحرف الشين.</p>'}`
     : it.kind === 'essay' ? `<p>النص يجي من ورقة الكتابة، وإذا طال يتوزّع على أكثر من صورة. <button data-go="write">عدّلي النص</button></p>`
+    : it.kind === 'post' ? postForm(it)
     : K.fields.map(([k, l, ph, r]) => `<label>${l}${f('cards', it.id, k, ph, { rows: r, label: l })}</label>`).join('')
       + ('athar mazeed'.includes(it.kind) ? `<label class="check"><input type="checkbox" id="mushaf" data-c="cards" data-i="${esc(it.id)}" data-k="mushaf">الآية بخط المصحف (أدق مع علامات الوقف)</label>` : '')
       + `<label class="check"><input type="checkbox" id="okay" data-c="cards" data-i="${esc(it.id)}" data-k="ok">راجعناها، جاهزة للنشر</label>
       <div class="row"><button class="quiet" data-act="extra" data-id="${it.kind}">+ ${K.name} ثانية هذا الأسبوع</button>${it.extra ? `<button class="quiet" data-act="delCard" data-id="${esc(it.id)}">حذف</button>` : ''}</div>`;
-  const chips = l => l.map(i => `<button data-pick="${esc(i.id)}" aria-pressed="${i.id === it.id}">${esc(i.name)}${get('cards', i.id)?.ok ? '<small>جاهزة</small>' : ''}</button>`).join(''), para = FOUR.includes(it.kind), l = items();
+  const chips = l => l.map(i => `<button data-pick="${esc(i.id)}" aria-pressed="${i.id === it.id}">${esc(i.name)}${get('cards', i.id)?.ok ? '<small>جاهزة</small>' : ''}</button>`).join(''), para = FOUR.includes(it.kind) || it.kind === 'post', l = items();
   return `<div class="wrap"><div class="kinds"><div role="group" aria-label="الفقرات">${chips(l.filter(i => FOUR.includes(i.kind)))}</div><div role="group" aria-label="صور العدد">${chips(l.filter(i => !FOUR.includes(i.kind)))}</div></div>
   <div class="studio"><div class="form">${body}${zoomable}${'cover essay mag'.includes(it.kind) ? '' : '<p class="tag">للكلمة الغامقة حطّيها بين نجمتين: *كلمة*</p>'}</div>
-  <div>${readOnly ? '' : '<button class="main wideBtn" data-act="freeOpen">عدّلي التصميم بحرية</button>'}<div class="prev" id="prev"></div><div class="bar">${para ? paraBtns(it) : ''}${K.themes.length > 1 ? `<button ${para ? '' : 'class="main"'} data-act="saveAll">احفظي الصور</button>` : ''}<button data-act="copyCard">انسخي النص</button><select id="size" aria-label="مقاس الصورة">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === size ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div></div></div></div>`;
+  <div>${readOnly ? '' : '<button class="main wideBtn" data-act="freeOpen">عدّلي التصميم بحرية</button>'}<div class="prev" id="prev"></div><div class="bar">${para ? paraBtns(it) : ''}${K.themes.length > 1 ? `<button ${para ? '' : 'class="main"'} data-act="saveAll">احفظي الصور</button>` : ''}<button data-act="copyCard">انسخي النص</button><select id="size" aria-label="مقاس الصورة">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === postBy(it) ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div></div></div></div>`;
 }
 // ---------- التصميم الحر (design.js) ----------
 // التصميم ينحفظ لحاله، وكلامه يبقى من خاناته. والقالب الدائم tpl يمشي على كل عدد ما له تصميم خاص
 const designId = it => `${cur}~design~${it.id.replace(cur + '~', '')}`;
-const designOf = it => { const d = designClean(get('cards', designId(it))?.design || get('cards', `tpl~design~${it.kind}`)?.design || ''); if (d && it.kind === 'wamda') d.els.forEach(e => { if (e.f === 'pen') delete e.pre; }); return d; }; // ومضة باسم الكاتبة وحده
-const designKeys = it => it.kind === 'cover' ? ['topic', 'sadr', 'ajz', 'idea', 'poet'] : it.kind === 'mag' ? ['title'] : it.kind === 'essay' ? ['title', 'pen', 'text'] : KINDS[it.kind].fields.map(x => x[0]);
-function designVals(it) { const d = dataOf(it), v = Object.fromEntries(designKeys(it).map(k => [k, d[k] || ''])); if (it.kind === 'mag') v.date = hijri(d.date); if (it.kind === 'essay') { v.title = d.title || d.topic || ''; v.paras = d.paras; v.stamp = d.at || d.text?.length; } return v; }
+const designOf = it => { const d = designClean(get('cards', designId(it))?.design || it.kind !== 'post' && get('cards', `tpl~design~${it.kind}`)?.design || ''); if (d && it.kind === 'wamda') d.els.forEach(e => { if (e.f === 'pen') delete e.pre; }); return d; }; // ومضة باسم الكاتبة وحده
+const designKeys = it => it.kind === 'post' ? Object.keys(postVals(postOf(dataOf(it)))) : it.kind === 'cover' ? ['topic', 'sadr', 'ajz', 'idea', 'poet'] : it.kind === 'mag' ? ['title'] : it.kind === 'essay' ? ['title', 'pen', 'text'] : KINDS[it.kind].fields.map(x => x[0]);
+function designVals(it) { if (it.kind === 'post') return postVals(postOf(dataOf(it))); const d = dataOf(it), v = Object.fromEntries(designKeys(it).map(k => [k, d[k] || ''])); if (it.kind === 'mag') v.date = hijri(d.date); if (it.kind === 'essay') { v.title = d.title || d.topic || ''; v.paras = d.paras; v.stamp = d.at || d.text?.length; } return v; }
 function designBase(it, key) { const d = dataOf(it), K = KINDS[it.kind]; return explode(K.spec(d), K.spec({ ...d, ...Object.fromEntries(designKeys(it).map(k => [k, '\u0001' + k])), paras: null }), designVals(it), key, +d.zoom || 1); }
 const picEl = async src => { const i = new Image(); i.src = src; await i.decode(); return i; };
 const designPic = async id => { shotCache[id] ||= safeImg((await db.get('shots/' + id))?.src); return picEl(shotCache[id]); };
+const putShot = async file => { let max = 1600; const png = /png|webp|svg/.test(file.type); let src = await shrink(file, max, .86, png); while (src.length > 880000 && max > 500) src = await shrink(file, max -= 250, .82, png && max > 900); const k = `d-${rid()}`; await db.doc('shots/' + k).set({ src, pub: false }); shotCache[k] = src; return { id: k, img: await picEl(src) }; };
 async function designPics(it, d) {
   const out = {}; await Promise.all([...new Set(d.els.filter(e => e.t === 'img' && e.src).map(e => e.src))].map(async id => { try { out[id] = await designPic(id); } catch {} }));
   const p = d.els.some(e => e.t === 'photo') && dataOf(it).photo; if (p) try { out.photo = await picEl(p); } catch {} return out;
 }
 /** صور العنصر بكل ألوانه: من تصميمه الحر إذا له تصميم، وإلا من القالب */
-async function pagesOf(it, key) {
-  const K = KINDS[it.kind], d = dataOf(it), D = designOf(it); await artReady;
-  if (D) { await Promise.all([...new Set(D.els.filter(e => e.face).map(e => e.face))].map(f => document.fonts.load(`40px ${FACES[f][1]}`, 'شذرات').catch(() => {}))); const ims = await designPics(it, D), V = designVals(it); return K.themes.map(t => ({ t, pages: designRender(D, t, key, V, ims) })); }
+async function pagesOf(it, key, only) {
+  const K = KINDS[it.kind], d = dataOf(it), D = designOf(it) || (it.kind === 'post' ? (await artReady, designBase(it, key)) : null); await artReady;
+  if (D) { await Promise.all([...new Set(D.els.filter(e => e.face).map(e => e.face))].map(f => document.fonts.load(`40px ${FACES[f][1]}`, 'شذرات').catch(() => {}))); const ims = await designPics(it, D), V = designVals(it); return K.themes.map(t => ({ t, pages: designRender(D, t, key, V, ims, only) })); }
   const spec = await withPhoto(K.spec(d)); return K.themes.map(t => ({ t, pages: compose(spec, t, key, +d.zoom || 1) }));
 }
 async function designOpen(t) {
@@ -384,13 +419,13 @@ async function designOpen(t) {
   sync('نفتح التصميم…'); await artReady; flushAll();
   const own = cur, still = () => cur === own, mineToo = it.kind !== 'essay' || get('sheets', it.id)?.by === uid;
   try { await Free.open({
-    name: it.name, themes: K.themes, theme: K.themes.includes(t) ? t : K.themes[0], size, design: designOf(it), original: key => designClean(designBase(it, key)), vals: () => designVals(it), say: toast,
-    label: f => names[f] || { topic: 'الموضوع', title: 'العنوان', sadr: 'صدر البيت', ajz: 'عجز البيت', idea: 'البداية', poet: 'الشاعر أو المصدر', pen: 'اسم الكاتبة', date: 'التاريخ', text: 'نص العدد', pageno: 'رقم الصفحة' }[f] || 'نص',
+    name: it.name, themes: K.themes, theme: K.themes.includes(t) ? t : K.themes[0], size: postBy(it), page: it.kind === 'post' ? postAt(it) : 0, design: designOf(it), original: key => designClean(designBase(it, key)), vals: () => designVals(it), say: toast,
+    label: f => names[f] || it.kind === 'post' && ({ t: 'العنوان', s: 'سطر تحت العنوان', b: 'الكلام' }[f[0]]) || { topic: 'الموضوع', title: 'العنوان', sadr: 'صدر البيت', ajz: 'عجز البيت', idea: 'البداية', poet: 'الشاعر أو المصدر', pen: 'اسم الكاتبة', date: 'التاريخ', text: 'نص العدد', pageno: 'رقم الصفحة' }[f] || 'نص',
     can: f => designKeys(it).includes(f) && f !== 'text' && !(it.kind === 'essay' && (f === 'pen' || !mineToo)),
-    set: (f, v) => { if (!still()) return; if (it.kind === 'cover') edit('issues', cur, { [f]: v }, 500); else if (it.kind === 'mag') edit('sheets', mine(), { title: v }, 500); else edit(it.kind === 'essay' ? 'sheets' : 'cards', it.id, { [f]: v }, 500); },
+    set: (f, v) => { if (!still()) return; if (it.kind === 'post') postSet(it, f, v); else if (it.kind === 'cover') edit('issues', cur, { [f]: v }, 500); else if (it.kind === 'mag') edit('sheets', mine(), { title: v }, 500); else edit(it.kind === 'essay' ? 'sheets' : 'cards', it.id, { [f]: v }, 500); },
     pic: designPic, pics: d => designPics(it, d), setPhoto,
-    putPic: async file => { let max = 1600; const png = /png|webp|svg/.test(file.type); let src = await shrink(file, max, .86, png); while (src.length > 880000 && max > 500) src = await shrink(file, max -= 250, .82, png && max > 900); const k = `d-${rid()}`; await db.doc('shots/' + k).set({ src, pub: false }); shotCache[k] = src; return { id: k, img: await picEl(src) }; },
-    save: design => { if (still()) edit('cards', id, { design, issue: cur, by: uid, type: 'design' }); }, template: design => edit('cards', `tpl~design~${it.kind}`, { design, issue: 'tpl', by: uid, type: 'design' }),
+    putPic: putShot,
+    save: design => { if (still()) edit('cards', id, { design, issue: cur, by: uid, type: 'design' }); }, template: it.kind === 'post' ? null : design => edit('cards', `tpl~design~${it.kind}`, { design, issue: 'tpl', by: uid, type: 'design' }),
     shot: async (l, th) => { const files = await Promise.all(l.map(async (c, j) => ({ name: shotName(it, th, j, l.length), blob: await blobOf(c), canvas: c }))); if (files.length === 1) await save(files[0].name, files[0].blob, files[0].canvas); else await save(`${fname(it.name)}.zip`, await zip(files)); },
     done: () => draw(true),
   }); } catch (e) { console.error(e); toast('ما قدرنا نفتح التصميم. حدّثي الصفحة وجرّبي.'); } finally { sync(''); }
@@ -401,7 +436,7 @@ function preview() {
   pt = setTimeout(async () => {
     await artReady;
     const box = $('#prev'); if (!box) return;
-    const it = picked(), made = await pagesOf(it, size); if ($('#prev') !== box || picked().id !== it.id) return;
+    const it = picked(), pg = it.kind === 'post' ? postAt(it) : null, made = await pagesOf(it, postBy(it), pg); if ($('#prev') !== box || picked().id !== it.id || pg != null && pg !== postAt(it)) return;
     shots = made;
     box.replaceChildren(...shots.map((s, i) => {
       const g = document.createElement('figure');
@@ -430,11 +465,11 @@ async function save(filename, blob, canvas) {
   if (!canvas) return toast('الحفظ الجماعي غير متاح هنا. احفظي الصور وحدة وحدة.');
   $('#shot img').src = canvas.toDataURL('image/png'); $('#shot').showModal();
 }
-async function imagesOf(list) {
+async function imagesOf(list, look) { // look: لون واحد من الهايلايت وقت النشر
   await artReady;
   const files = [];
   for (const it of list) {
-    for (const { t, pages } of await pagesOf(it, size)) for (let j = 0; j < pages.length; j++) files.push({ name: shotName(it, t, j, pages.length), blob: await blobOf(pages[j]), canvas: pages[j] });
+    const only = it.kind === 'post' && look; for (const { t, pages } of await pagesOf(it, postBy(it))) if (!only || t === only) for (let j = 0; j < pages.length; j++) files.push({ name: shotName(it, t, j, pages.length), blob: await blobOf(pages[j]), canvas: pages[j] });
   }
   return files;
 }
@@ -445,7 +480,7 @@ async function pack(list, name) {
 
 // ---------- النشر ----------
 const plain = t => (t || '').replace(/\*/g, '');
-const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kind === 'mag' ? d.title || '' : it.kind === 'cover' ? [d.topic, opener(d), d.poet].filter(Boolean).join('\n\n') : it.kind === 'essay' ? plain(d.text) : [K.name, ...K.fields.map(([k]) => d[k])].filter(Boolean).map(plain).join('\n\n'); };
+const cardText = it => { const d = dataOf(it), K = KINDS[it.kind]; return it.kind === 'post' ? postOf(d).filter(q => q.k !== 'icon').map(q => [q.t, q.s, q.k === 'open' ? '' : q.num ? postNum(q.b) : q.b].filter(v => v.trim()).map(plain).join('\n')).filter(Boolean).join('\n\n') : it.kind === 'mag' ? d.title || '' : it.kind === 'cover' ? [d.topic, opener(d), d.poet].filter(Boolean).join('\n\n') : it.kind === 'essay' ? plain(d.text) : [K.name, ...K.fields.map(([k]) => d[k])].filter(Boolean).map(plain).join('\n\n'); };
 function article() { // عدد الكاتبة نفسها، ببدايته وتنسيقه
   const s = get('sheets', mine()), o = ownTop(); // البيت يطلع إذا اختارته في المعاينة فقط
   return {
@@ -470,7 +505,7 @@ async function para(v) {
   const said = copied ? 'الكلام منسوخ' : 'الكلام ما انتسخ، انسخيه من صفحة الفقرات';
   const phone = matchMedia('(pointer:coarse)').matches && !!navigator.canShare;
   if (!phone) window.open(url, '_blank', 'noopener');
-  const files = await imagesOf([it]), pics = files.map(f => new File([f.blob], f.name, { type: 'image/png' }));
+  const files = await imagesOf([it], it.kind === 'post' ? dataOf(it).look || KINDS.post.themes[0] : ''), pics = files.map(f => new File([f.blob], f.name, { type: 'image/png' }));
   let done = !phone;
   if (phone && navigator.canShare({ files: pics })) { try { await navigator.share({ files: pics }); done = true; } catch (e) { if (e?.name === 'AbortError') return toast(`ما انشرت. ${said}.`); } }
   if (!phone || !done) { for (const f of files) await save(f.name, f.blob, f.canvas); }
@@ -1171,7 +1206,7 @@ function newIssue(d = {}) {
   open(id); location.hash = 'write'; draw(true);
   main.querySelector('.topic')?.focus();
 }
-function open(id) { cur = id; draft = null; $('#remark').close(); $('#selbar').hidden = true; pick = ''; side = 'me'; ls.set('issue', id); }
+function open(id) { cur = id; draft = null; $('#remark').close(); $('#selbar').hidden = true; pick = ''; postPg = 0; side = 'me'; ls.set('issue', id); }
 const drop = (c, id, msg) => { edit(c, id, { gone: true }); draw(true); toast(msg, () => { edit(c, id, { gone: false }); if (c === 'issues') open(id); draw(true); }); };
 
 let delSure = '';
@@ -1208,10 +1243,15 @@ const ACT = {
     if (allSheets().some(s => s.by !== uid && s.text) && delSure !== cur) { delSure = cur; return toast('داخل هذا العدد نص لصديقتك، وبينحذف معه. إذا متأكدة اضغطي الحذف مرة ثانية.'); }
     delSure = ''; drop('issues', cur, 'انحذف العدد');
   },
+  postPage: j => { postPg = +j; draw(true); },
+  postAdd: id => { const P = postOf(get('cards', id) || {}), p = postAt(picked()) + 1; P.splice(p, 0, { k: 'text' }); postPg = p; postWrite(id, P); },
+  postDel: id => { const P = postOf(get('cards', id) || {}), old = P.map(q => ({ ...q })), p = postAt(picked()); P.splice(p, 1); postPg = Math.max(0, p - 1); postWrite(id, P); toast('انحذفت الصفحة', () => { postPg = p; postWrite(id, old); }); },
+  postUp: id => postSwap(id, -1), postDown: id => postSwap(id, 1),
+  postNoPic: id => { edit('cards', id, { ['i' + postField(picked(), postAt(picked()))]: '' }); draw(true); },
   delCard: id => drop('cards', id, 'انحذفت الشذرة'),
   magClear: id => { edit('cards', id, { photo: '' }); draw(true); },
   ideaDel: id => drop('ideas', id, 'انحذفت الفكرة'),
-  extra(t) { const id = `${cur}~${t}~${rid()}`; edit('cards', id, {}); pick = id; },
+  extra(t) { const id = `${cur}~${t}~${rid()}`; edit('cards', id, {}); pick = id; postPg = 0; },
   arcOpen(id) { if (id.startsWith('issue:')) { open(id.slice(6)); location.hash = 'write'; } else { reading = id; draw(true); scrollTo(0, 0); } },
   arcBack() { reading = ''; draw(true); scrollTo(0, 0); },
   arcType(t) { arcType = t; },
@@ -1237,7 +1277,7 @@ const ACT = {
   copyArticle() { const a = article(); copy(a.text, a.html); },
   copyCaption: () => copy([cardText({ id: 'cover', kind: 'cover' }), 'العدد كامل في نشرة شَذرات المِحبرة'].join('\n\n')),
   copyCard: () => copy(cardText(picked())),
-  async saveOne(k) { const [i, j] = k.split('.').map(Number), s = shots[i], c = s.pages[j]; await save(shotName(picked(), s.t, j, s.pages.length), await blobOf(c), c); },
+  async saveOne(k) { const [i, j] = k.split('.').map(Number), s = shots[i], c = s.pages[j]; const it = picked(), post = it.kind === 'post'; await save(shotName(it, s.t, post ? postAt(it) + j : j, post ? 99 : s.pages.length), await blobOf(c), c); },
   saveAll: () => filled(picked()) ? pack([picked()], `${fname(picked().name)}-${hijriFile(issue()?.date || today())}`) : toast('اكتبي النص أول'),
   packAll() { const l = items().filter(filled); return l.length ? pack(l, stamp()) : toast('ما فيه نصوص جاهزة بعد'); },
 };
@@ -1252,7 +1292,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.rt) { const m = richRun(b.dataset.rt); if (m) toast(m); return; }
   const { go, act, id, pick: p, issue: i } = b.dataset;
-  if (p) pick = p;
+  if (p) { if (p !== pick) postPg = 0; pick = p; }
   if (go) location.hash = go;
   else if (i) { flushAll(); open(i); if (!ISSUE_TABS.includes(tab())) location.hash = 'write'; tell({ issue: i }); draw(true); }
   else if (p) draw(true);
@@ -1301,7 +1341,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'statFile') { const f = e.target.files[0]; if (f) f.size > 5e6 ? toast('الملف كبير. اختاري ملف الإيميلات فقط.') : /\.xls$/i.test(f.name) ? toast('هذا ملف Excel قديم. احفظيه بصيغة xlsx أو CSV.') : (/\.xlsx$/i.test(f.name) ? xlsxText(f) : f.text()).then(t => statRead(t, f.name)).catch(() => toast('ما قدرنا نقرأ الملف. جرّبي تحفظينه CSV.')); return; }
   const hj = e.target.closest?.('.hj');
   if (hj) { const q = k => +hj.querySelector(`[data-h=${k}]`).value, i = hj.querySelector('input'); i.value = hijriIso(q('y'), q('m'), q('d')) || i.value; i.dispatchEvent(new Event('input', { bubbles: true })); return fillDates(); }
-  if (e.target.id === 'magPic') return e.target.files[0] && setPhoto(e.target.files[0]); if (e.target.id === 'size') { size = e.target.value; ls.set('size', size); draw(true); } });
+  if (e.target.id === 'magPic') return e.target.files[0] && setPhoto(e.target.files[0]); if (e.target.id === 'postPic') return e.target.files[0] && postPhoto(e.target.files[0]); if (e.target.dataset?.again != null) return draw(true); if (e.target.id === 'size') { if (picked().kind === 'post') { postSize = e.target.value; ls.set('postSize', postSize); } else { size = e.target.value; ls.set('size', size); } draw(true); } });
 addEventListener('hashchange', () => { reading = ''; tell({ tab: tab() }); draw(true); scrollTo(0, 0); });
 
 // ---------- التشغيل ----------

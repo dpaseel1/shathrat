@@ -5,7 +5,7 @@ const TOKENS = [['ink', 'لون الكلام'], ['sub', 'لون الكلام ا�
 const SWATCH = ['#ffffff', '#fffbd6', '#efe6cf', '#e5dbc0', '#f0cfcb', '#b8636a', '#8b0a1a', '#5b0e14', '#260608', '#000000', '#2f8983', '#c49a3a'];
 const SHAPES = { rect: 'مربع', oval: 'دائرة', dia: 'معيّن', tri: 'مثلث', star: 'نجمة', line: 'خط', arrow: 'سهم' };
 const ARTS = { quill: 'الريشة', wave: 'الموجة', frame: 'الإطار', dia3: 'المعيّنات', sheen: 'حرف الشين', shade: 'ظل متدرّج' };
-const dCol = (c, t) => t[c] && c !== 'name' ? t[c] : c;
+const dCol = (c, t) => c === 'glow' ? t.bg : t[c] && c !== 'name' ? t[c] : c;
 const turnXY = (x, y, r) => { const a = r * Math.PI / 180; return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; };
 const dProbe = document.createElement('canvas').getContext('2d');
 let dId = 0; const newId = () => `e${Date.now().toString(36)}${(dId++).toString(36)}`;
@@ -26,7 +26,7 @@ function designClean(s) {
     for (const [k, a, b] of [['rad', 0, 1000], ['sw', 0, 200], ['fx', 0, 100], ['fy', 0, 100], ['z', 1, 6], ['s', .05, 10]]) if (Number.isFinite(e[k])) o[k] = num(e[k], a, b);
     return o;
   });
-  return { v: 1, size: d.size, bg: col(d.bg) || 'bg', n: num(d.n, 1, 20, 1), els };
+  return { v: 1, size: d.size, bg: d.bg === 'glow' ? 'glow' : col(d.bg) || 'bg', n: num(d.n, 1, 20, 1), els };
 }
 
 const textOf = (e, V) => { if (!e.f) return e.text || ''; const v = (V[e.f] ?? '').toString(); return v.trim() ? (e.pre || '') + v : ''; };
@@ -132,15 +132,57 @@ function designPages(d, V) {
 }
 function designDraw(d, t, V, ims, pg, no, all, o = {}) {
   const { w, h } = SIZES[d.size], c = o.canvas || document.createElement('canvas'); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  const x = c.getContext('2d'), bg = dCol(d.bg, t); x.fillStyle = bg; x.fillRect(0, 0, w, h);
+  const x = c.getContext('2d'), bg = dCol(d.bg, t); x.fillStyle = bg;
+  if (d.bg === 'glow') { const g = x.createLinearGradient(w * .3, 0, w * .7, h); [t.top || t.sw, t.mid || t.bg, t.bg].forEach((c, i) => g.addColorStop([0, .48, 1][i], c)); x.fillStyle = g; }
+  x.fillRect(0, 0, w, h);
   const v = { ...V, pageno: all > 1 ? `${ar(no + 1)} من ${ar(all)}` : '' };
   for (const e of d.els) if (e.p === pg.p && e.id !== o.skip) drawEl(x, e, t, { V: v, ims, label: o.label, rows: pg.rows[e.id], bg });
   return c;
 }
-function designRender(d, theme, size, V, ims) { const q = reflow(designSize(d, size), V), ps = designPages(q, V); return ps.map((pg, i) => designDraw(q, THEMES[theme], V, ims, pg, i, ps.length)); }
+function designRender(d, theme, size, V, ims, only) { const q = reflow(designSize(d, size), V), ps = designPages(q, V); return ps.flatMap((pg, i) => only == null || pg.p === only ? [designDraw(q, THEMES[theme], V, ims, pg, i, ps.length)] : []); }
+
+/** قالب الهايلايت: كل صفحة تتركّب عناصر، فيتعدّل بالمحرّر مثل غيره */
+function storyDesign(P, V, size) {
+  const { w: W, h: H } = SIZES[size], high = H > 1700, k = Math.min(1, H / 1440), els = [], room = Math.min(W * .833, 1300), cx = W / 2, LH = 1.34;
+  const meas = (s, px) => { dProbe.font = `${px}px ${FACE}`; return dProbe.measureText(s).width; };
+  P.forEach((q, p) => {
+    const add = e => els.push({ id: newId(), p, r: 0, o: 1, ...e });
+    const one = (f, px, base, max, more) => { const v = V[f] || '', m = meas(v, px); if (m > max) px *= max / m; add({ t: 'text', f, size: px, lh: LH, face: 'hail', al: 'center', c: 'ink', x: cx, y: base - px * LH * .2, w: max + 12, h: px * LH, ...more }); return px; };
+    if (q.k === 'icon') { const px = Math.min(300 * k, 300 * k * W * .65 / (meas(V['t' + p] || '', 300 * k) || 1)), m = (dProbe.font = `${px}px ${FACE}`, dProbe.measureText(V['t' + p] || 'ش')); one('t' + p, px, H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2, W * .65 + 4); return; }
+    dProbe.font = `${700 * k}px Hail`; dProbe.textAlign = 'center'; const m = dProbe.measureText('ش'); dProbe.textAlign = 'start'; const a = m.actualBoundingBoxAscent, b = m.actualBoundingBoxDescent, l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight;
+    add({ t: 'sheen', c: 'sw', o: .6, x: cx + (r - l) / 2, y: H * (q.k === 'open' ? high ? .771 : .93 : .865) + (b - a) / 2, w: l + r, h: a + b });
+    if (q.k === 'open') {
+      const mid = H / 2 + (high ? 0 : 110 * k), px = 177 * k; add({ t: 'text', text: 'شَذرات المِحبرة', size: px, lh: LH, face: 'hail', al: 'center', c: 'ink', x: cx, y: mid - 340 * k - px * LH * .2, w: Math.max(W * .96, meas('شَذرات المِحبرة', px) + 8), h: px * LH });
+      one('t' + p, 112 * k, mid - 80 * k, room); one('s' + p, 60 * k, mid + 40 * k, room, { c: 'sub' }); return;
+    }
+    const T = high ? 335 : 200 * k, end = high ? 1640 : H - 110 * k; let y = T + (q.s ? 205 : 110) * k;
+    one('t' + p, 132 * k, T, room); one('s' + p, 54 * k, T + 133 * k, room, { c: 'sub' });
+    if (q.k === 'list') {
+      const R = postLines(q.b).map(postRow), n = Math.max(1, R.length), y0 = y + 100 * k, st = Math.min(180 * k, (end - y0) / Math.max(1, n - .4)), L = cx - room / 2;
+      const px = Math.min(54 * k, st * .5, ...R.map(([a, b]) => 54 * k * (room - 40 * k) / (meas(a, 54 * k) + meas(b, 54 * k) || 1)));
+      R.forEach(([a, b], j) => { const base = y0 + j * st, wb = b ? meas(b, px) + 12 : 0, wa = room - wb - (b ? 20 * k : 0), row = { size: px, lh: LH, face: 'hail', y: base - px * LH * .2, h: px * LH };
+        add({ t: 'text', f: `b${p}_${j}a`, al: 'right', c: 'ink', x: L + room - wa / 2, w: wa, ...row }); if (b) add({ t: 'text', f: `b${p}_${j}b`, al: 'left', c: 'sub', x: L + wb / 2, w: wb, ...row });
+        add({ t: 'shape', k: 'line', c: 'ln', o: .3, x: cx, y: base + st * .36, w: room, h: 2 }); });
+      return;
+    }
+    const f = 'b' + p, text = V[f] || '', al = q.num ? 'right' : 'center', avail = end - y, pic = !!q.i, least = pic ? Math.min(avail * .42, 520 * k) : 0, tallOf = (px, w) => tall(layout(dProbe, { blocks: [{ text, size: px, lh: 1.4, width: w, pad: 1, align: al }] }, 1, w));
+    let px = (pic ? 54 : 68) * k; const gap = pic ? 56 * k : 0, min = 30 * k; while (text && tallOf(px, room) + gap + least > avail && px > min) px -= 1;
+    let w = room, h = text ? tallOf(px, w) : px * 1.4; const over = h + gap + least > avail + 2;
+    if (!over && al === 'center') { // نختار العرض اللي ما تنزل فيه كلمة لحالها في آخر السطر
+      let best = -1; for (let z = room; z > room * .5; z -= 16) { const R = layout(dProbe, { blocks: [{ text, size: px, lh: 1.4, width: z, pad: 1 }] }, 1, z), t = tall(R); if (t + gap + least > avail || t > h + px * 1.5) break; const L = R.filter((r, n) => r.last && R[n - 1]?.lw), v = Math.min(1, ...L.map(r => r.lw / z)) - (t > h + 1 ? .25 : 0); if (v > best + .04) { best = v; w = z; } }
+      h = tallOf(px, w);
+    }
+    if (over) { px = 46 * k; h = avail - gap - least; } // بيتوزّع على صفحات، فما له داعي يصغر
+    if (pic) { let ph = avail - gap - (text ? h : 0), pw = ph * q.a; if (pw > room) { pw = room; ph = pw / q.a; } add({ t: 'img', src: q.i, rad: 28 * k, x: cx, y: y + ph / 2, w: pw, h: ph }); y += ph + gap; }
+    else y += Math.max(0, avail - h) * .3;
+    add({ t: 'text', f, size: px, lh: 1.4, face: 'hail', al, c: 'ink', x: cx, y: y + h / 2, w, h, ...(over ? { flow: true } : {}) });
+  });
+  return { v: 1, size, bg: 'glow', n: P.length, els };
+}
 
 /** القالب الحالي يتفكّك لعناصر، بنفس شكله بالضبط. real فيه الكلام، وmark فيه اسم الخانة بداله */
 function explode(real, mark, V, size, zoom = 1) {
+  if (real.story) return storyDesign(real.story, V, size);
   const { w: W, h: H } = SIZES[size], els = [], add = e => (els.push({ id: newId(), p: 0, r: 0, o: 1, ...e }), els[els.length - 1]);
   const bind = s => { const m = /^(.*?)\u0001(\w+)$/s.exec(s || ''); return m ? { f: m[2], ...(m[1] ? { pre: m[1] } : {}) } : { text: s || '' }; };
   const meas = (s, px) => { dProbe.font = `${px}px ${FACE}`; return dProbe.measureText(s).width; };
@@ -206,7 +248,7 @@ const Free = (() => {
   function fitBoard() { const s = q('.stage'), { w, h } = size(), k = Math.min((s.clientWidth - 28) / w, (s.clientHeight - 28) / h) * zoom; board().style.width = w * k + 'px'; board().style.height = h * k + 'px'; s.style.overflow = zoom > 1 ? 'auto' : 'hidden'; }
 
   // ---- الأشرطة ----
-  const dots = (k, v, none) => `<div class="dots">${TOKENS.map(([c, n]) => `<button data-d="col" data-k="${k}" data-v="${c}" title="${n}، يتبدّل مع لون القالب" aria-label="${n}" aria-pressed="${v === c}" style="background:${THEMES[theme][c]}"></button>`).join('')}${SWATCH.map(c => `<button data-d="col" data-k="${k}" data-v="${c}" aria-label="لون ${c}" aria-pressed="${v === c}" style="background:${c}"></button>`).join('')}</div><label class="in">لون ثاني<input type="color" data-k="${k}" value="${/^#/.test(v || '') ? v : THEMES[theme][v] || '#8b0a1a'}"></label>${none ? `<button data-d="col" data-k="${k}" data-v="">${none}</button>` : ''}`;
+  const dots = (k, v, none) => `<div class="dots">${TOKENS.map(([c, n]) => `<button data-d="col" data-k="${k}" data-v="${c}" title="${n}، يتبدّل مع لون القالب" aria-label="${n}" aria-pressed="${v === c}" style="background:${THEMES[theme][c]}"></button>`).join('')}${SWATCH.map(c => `<button data-d="col" data-k="${k}" data-v="${c}" aria-label="لون ${c}" aria-pressed="${v === c}" style="background:${c}"></button>`).join('')}</div><label class="in">لون ثاني<input type="color" data-k="${k}" value="${/^#/.test(v || '') ? v : dCol(v || '#8b0a1a', THEMES[theme])}"></label>${none ? `<button data-d="col" data-k="${k}" data-v="">${none}</button>` : ''}`;
   const svg = d => `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const pop = (id, face, body, cls = '') => `<details class="pop ${cls}" data-pop="${id}"><summary>${face}</summary><div>${body}</div></details>`;
   const B = (d, t, o = {}) => `<button data-d="${d}"${o.v != null ? ` data-v="${o.v}"` : ''}${o.on != null ? ` aria-pressed="${!!o.on}"` : ''}${o.off ? ' disabled' : ''}${o.n ? ` title="${o.n}" aria-label="${o.n}"` : ''}>${t}</button>`;
@@ -216,7 +258,7 @@ const Free = (() => {
     const open = root.querySelector('details[open]')?.dataset.pop, E = pick(), e = E[0], all = E.length && E.every(x => x.t === 'text'), im = one() && /img|photo/.test(e.t), sh = one() && e.t === 'shape';
     q('[data-d=undo]').disabled = !at; q('[data-d=redo]').disabled = at >= hist.length - 1;
     canMove();
-    q('.props').innerHTML = !e ? `${pop('bg', `${chip(D.bg)}لون الخلفية ▾`, dots('bg', D.bg))}<span class="tag">اضغطي أي عنصر وحرّكيه.</span>` : `
+    q('.props').innerHTML = !e ? `${pop('bg', `${chip(D.bg)}لون الخلفية ▾`, `${B('col', 'تدرّج', { v: 'glow', on: D.bg === 'glow' }).replace('<button', '<button data-k="bg"')}${dots('bg', D.bg)}`)}<span class="tag">اضغطي أي عنصر وحرّكيه.</span>` : `
       ${all ? `<select data-k="face" aria-label="الخط">${Object.entries(FACES).map(([k, [n]]) => `<option value="${k}" ${e.face === k ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="num">${B('less', '−', { n: 'أصغر' })}<input data-k="size" inputmode="numeric" aria-label="حجم الخط" value="${Math.round(e.size)}">${B('more', '+', { n: 'أكبر' })}</span>${B('tog', '<b>غ</b>', { v: 'b', on: e.b, n: 'غامق' })}${B('tog', '<i>م</i>', { v: 'i', on: e.i, n: 'مائل' })}${B('tog', '<u>ت</u>', { v: 'u', on: e.u, n: 'تحته خط' })}
         ${pop('par', 'الفقرة ▾', `<div class="two">${B('al', 'يمين', { v: 'right', on: e.al === 'right' })}${B('al', 'وسط', { v: 'center', on: e.al === 'center' })}${B('al', 'يسار', { v: 'left', on: e.al === 'left' })}${B('tog', 'ضبط الطرفين', { v: 'just', on: e.just })}</div>${range('lh', 'بين الأسطر', e.lh, .8, 2.6, .02)}`)}` : ''}
       ${E.every(x => !/img|photo/.test(x.t)) ? pop('col', `${chip(e.c)}اللون ▾`, dots('c', e.c, sh ? 'بدون تعبئة' : '')) : ''}
@@ -363,8 +405,9 @@ const Free = (() => {
     if (did) { ev.preventDefault(); ev.stopPropagation(); }
   }
   async function open(h) {
-    H = h; theme = h.theme; V = h.vals(); sel = []; view = 0; zoom = 1; g = null; pts.clear();
+    H = h; theme = h.theme; V = h.vals(); sel = []; view = h.page || 0; zoom = 1; g = null; pts.clear();
     D = reflow(designClean(h.design) || h.original(h.size), V); ims = await h.pics(D); await Promise.all([...new Set(D.els.filter(e => e.face).map(e => e.face))].map(f => document.fonts.load(`40px ${FACES[f][1]}`, 'شذرات').catch(() => {}))); rowsKept.clear();
+    root.querySelectorAll('[data-d=tpl]').forEach(b => { b.hidden = !h.template; });
     q('.title').textContent = h.name; root.hidden = false; document.body.classList.add('freeOn'); q('[data-k=sizeKey]').innerHTML = Object.entries(SIZES).map(([k, s]) => `<option value="${k}">${s.name}</option>`).join('');
     pages = designPages(D, V); hist = [snap()]; at = 0; dirty = false; fitBoard(); paint(); bars(); q('[data-d=done]').focus({ preventScroll: true });
   }

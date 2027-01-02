@@ -43,7 +43,10 @@ const STARTS = { bayt: ['بيت شعر'], topic: ['موضوع', 'وش الفكر
 const startOf = i => STARTS[i?.kind] ? i.kind : 'bayt';
 const opener = i => (startOf(i) === 'bayt' ? [i?.sadr, i?.ajz].filter(Boolean).join('\n') : (i?.idea || '').trim());
 const startFields = () => startOf(issue()) === 'bayt' ? [['sadr', 'الصدر', 'صدرُ البيتِ يُكتبُ هنا'], ['ajz', 'العجز', 'وعجزُه يستقرُّ هنا'], ['poet', 'الشاعر', 'اسم الشاعر']] : [['idea', STARTS[startOf(issue())][0], STARTS[startOf(issue())][1], 2], ['poet', 'المصدر', 'المصدر أو القائل (اختياري)']];
-const penOf = id => get('people', id)?.pen || names[id] || (id === uid ? '' : 'صديقتك');
+// الكاتبتان اثنتان: اسمك من حسابك، والثانية هي الاسم الثاني. وإذا ما انعرف الحساب نرجع للاسم المكتوب
+let myPen = '';
+const autoPen = id => !myPen || !id ? '' : (id === uid) === (myPen === 'أثر') ? 'أثر' : 'ومضة';
+const penOf = id => autoPen(id) || get('people', id)?.pen || names[id] || (id === uid ? '' : 'صديقتك'), pal = () => autoPen('pal') || 'صديقتك';
 
 // سجل الكتابة لكل يوم: [ثواني الكتابة، الكلمات اللي انضافت]. السكتة الأطول من دقيقة ما تنحسب
 let lastKey = 0, workMs = 0;
@@ -255,7 +258,7 @@ function sendRemark() {
   if (d.kind === 'note' && !text) return toast('اكتبي التعليق أول');
   if (d.kind === 'edit' && to === d.quote) return toast('عدّلي الكلام أول، أو اختاري «تعليق»');
   edit('remarks', rid(), { ...d, ...(d.kind === 'edit' ? { to } : {}), text, issue: cur, by: uid, state: 'open', first: Date.now() });
-  draft = null; $('#remark').close(); draw(true); toast('وصل لصديقتك');
+  draft = null; $('#remark').close(); draw(true); toast(`وصل ل${pal()}`);
 }
 function acceptRemark(id) {
   const r = get('remarks', id), s = get('sheets', r.sheet);
@@ -307,12 +310,12 @@ function writeView() {
   return `<div class="wrap write"><header class="lead">${f('issues', cur, 'topic', 'موضوع العدد', { cls: 'topic' })}
     ${k === 'bayt' ? `<div class="bayt">${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</div>` : f('issues', cur, 'idea', STARTS[k][1], { rows: 2, cls: 'startText', label: STARTS[k][0] })}
     ${f('issues', cur, 'poet', k === 'bayt' ? 'اسم الشاعر' : 'المصدر أو القائل (اختياري)', { cls: 'poet' })}
-    <details id="about-issue"><summary>${STARTS[k][0]}، ${esc(nice(issue().date))}</summary><div class="about"><div class="starts" role="group" aria-label="بداية العدد">${Object.entries(STARTS).map(([s, [n]]) => `<button data-act="start" data-id="${s}" aria-pressed="${s === k}">${n}</button>`).join('')}</div>${issueDate()}<label>اسمك في العدد${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}</label><button class="quiet" data-act="delIssue">حذف هذا العدد</button></div></details></header>
-  <div class="who2" role="group" aria-label="الأوراق"><button data-act="side" data-id="me" aria-pressed="${on === 'me'}">نصّي</button>${pals.length ? pals.map(s => `<button data-act="side" data-id="${esc(s.by)}" aria-pressed="${on === s.by}">نص ${esc(penOf(s.by))}<small class="tag" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></small></button>`).join('') : '<span class="tag">صديقتك ما بدأت بعد</span>'}</div>
+    <details id="about-issue"><summary>${STARTS[k][0]}، ${esc(nice(issue().date))}</summary><div class="about"><div class="starts" role="group" aria-label="بداية العدد">${Object.entries(STARTS).map(([s, [n]]) => `<button data-act="start" data-id="${s}" aria-pressed="${s === k}">${n}</button>`).join('')}</div>${issueDate()}${myPen ? '' : `<label>اسمك في العدد${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}</label>`}<button class="quiet" data-act="delIssue">حذف هذا العدد</button></div></details></header>
+  <div class="who2" role="group" aria-label="الأوراق"><button data-act="side" data-id="me" aria-pressed="${on === 'me'}">نصّي</button>${pals.length ? pals.map(s => `<button data-act="side" data-id="${esc(s.by)}" aria-pressed="${on === s.by}">نص ${esc(penOf(s.by))}<small class="tag" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></small></button>`).join('') : '<span class="tag">' + pal() + ' ما بدأت بعد</span>'}</div>
   <article class="sheet" ${on === 'me' ? '' : 'hidden'}>${readOnly || me?.done ? '' : richBar()}
     <label class="mytitle"><span class="tag">عنوان عددك</span>${f('sheets', mine(), 'title', issue().topic || 'العنوان اللي ينتشر فيه نصّك', { label: 'عنوان عددك' })}</label>
     <div class="page" data-rich="${esc(mine())}" contenteditable="${!readOnly && !me?.done}" role="textbox" aria-multiline="true" aria-label="ورقتك" data-ph="اكتبي هنا، سطرًا بعد سطر…" spellcheck="true"></div>
-    <footer><button class="${me?.done ? '' : 'main'}" data-act="done">${me?.done ? 'رجوع للتعديل' : 'إنهاء النص'}</button>${mail ? '<button data-act="mailOpen">عاينيه كامل</button>' : ''}<span class="tag">${me?.done ? 'مكتمل وظاهر لصديقتك' : 'ما يشوفه إلا أنتِ لين تنهينه'}</span>${waiting(mine())}<span class="tag end" data-words="${esc(mine())}"></span>${wideBtn()}${more(mine(), '<button data-act="oldsOpen">نسخ سابقة</button>')}</footer>
+    <footer><button class="${me?.done ? '' : 'main'}" data-act="done">${me?.done ? 'رجوع للتعديل' : 'إنهاء النص'}</button>${mail ? '<button data-act="mailOpen">عاينيه كامل</button>' : ''}<span class="tag">${me?.done ? `مكتمل وظاهر ل${pal()}` : 'ما يشوفه إلا أنتِ لين تنهينه'}</span>${waiting(mine())}<span class="tag end" data-words="${esc(mine())}"></span>${wideBtn()}${more(mine(), '<button data-act="oldsOpen">نسخ سابقة</button>')}</footer>
     ${me?.done && me.text ? `<div class="sendout">${sendOut()}</div>` : ''}${remarksView(mine(), true)}</article>
   ${others.map(s => `<article class="sheet" ${on === s.by ? '' : 'hidden'}><div class="page empty" data-sheet="${esc(s.id)}" tabindex="0"></div>
     <footer>${readOnly ? '' : '<span class="tag">حدّدي أي كلام عشان تعلّقين عليه أو تقترحين تعديله.</span>'}${waiting(s.id)}<span class="tag end" data-words="${esc(s.id)}"></span>${wideBtn()}<button class="quiet" data-act="copySheet" data-id="${esc(s.id)}">انسخي بالتنسيق</button></footer>${remarksView(s.id, false)}</article>`).join('')}
@@ -514,7 +517,7 @@ function publishView() {
   const pub = issue().pub || {}, me = get('sheets', mine()), sent = me?.pub || {}, live = get('archive', ownId())?.pub, ready = !!(me?.done && me.text);
   const line = (n, d, b) => `<li><div><b>${n}</b><small>${d}</small></div><div class="row">${b}</div></li>`;
   const paras = items().filter(x => FOUR.includes(x.kind)), pals = allSheets().filter(s => s.by !== uid);
-  return `<div class="wrap slim"><section><h2 class="sec">عددك${ownTitle() ? `: ${esc(ownTitle())}` : ''}</h2><p class="tag">${ready || live ? 'ينتشر نصّك لحاله، وصديقتك تنشر عددها متى ما خلصت.' : 'ينفتح النشر أول ما تنهين نصّك. ما يحتاج تنتظرين صديقتك.'}</p><ul class="send">
+  return `<div class="wrap slim"><section><h2 class="sec">عددك${ownTitle() ? `: ${esc(ownTitle())}` : ''}</h2><p class="tag">${ready || live ? `ينتشر نصّك لحاله، و${pal()} تنشر عددها متى ما خلصت.` : 'ينفتح النشر أول ما تنهين نصّك. ما يحتاج تنتظرين ' + pal() + '.'}</p><ul class="send">
     ${line('مدونتكم', live ? 'منشور. إذا عدّلتِ النص، حدّثيه' : 'ينشر نصّك مع غلافك واسمك', `<button class="${live ? '' : 'main'}" data-act="mailOpen" ${ready ? '' : 'disabled'}>${live ? 'عدّليه' : 'عاينيه وانشريه'}</button>${live ? `<a class="btn" href="/blog/${ownId()}" target="_blank">شوفيه</a>` : ''}`)}
     ${mailBox(line)}
     ${EDITORS.map(([k, n, u]) => line(n, sent[k] ? `نزل ${esc(nice(sent[k]))}` : 'ينسخ عددك بتنسيقه ويفتح المحرّر', ready ? sent[k] ? `<button data-act="unpub" data-id="${k}">${TICK}نزل</button>` : `<a class="btn go" data-out="${k}" href="${u}" target="_blank" rel="noopener">انسخي وافتحي</a>` : '<button disabled>انسخي وافتحي</button>')).join('')}</ul>
@@ -565,7 +568,7 @@ async function withBig(a) {
 let post = null, postT;
 const ownBytes = () => new TextEncoder().encode(mailMsg?.html || '').length;
 const ownLive = () => !!get('archive', ownId())?.pub;
-const ownStale = () => { const o = get('archive', ownId()); if (!o?.pub) return false; const n = ownPage(); return n.title !== o.title || n.sub !== (o.sub || '') || n.html !== richClean(o.mail || o.html || ''); };
+const ownStale = () => { const o = get('archive', ownId()); if (!o?.pub) return false; const n = ownPage(); return n.title !== o.title || myPen && n.pen !== o.pen || n.sub !== (o.sub || '') || n.html !== richClean(o.mail || o.html || ''); };
 async function postMake(draft) {
   const c = dataOf({ kind: 'mag', id: ownMag() }), a = { ...ownPage(), id: ownId(), big: c.photo || '', pos: c.pos ?? 50 };
   return mailBuild(a, 'https://shathrat101.web.app', mailClean({ ...post.design, ...get('sheets', mine())?.letter }), draft);
@@ -659,7 +662,7 @@ const hKey = iso => { const h = hijriOf(iso); return h ? `${h.y}-${String(h.m).p
 const keyName = k => k.length < 5 ? `سنة ${ar(+k).replace(/٬/g, '')}` : `${HMONTHS[+k.slice(5) - 1]} ${ar(+k.slice(0, 4)).replace(/٬/g, '')}`;
 const keyBack = k => { const y = +k.slice(0, 4), m = +k.slice(5); return k.length < 5 ? String(y - 1) : m > 1 ? `${y}-${String(m - 1).padStart(2, '0')}` : `${y - 1}-12`; };
 const posts = () => all('archive').filter(a => a.pub && (a.type === 'essay' || a.type === 'issue') && a.date);
-const penIn = a => a.pen || get('people', a.by)?.pen || richPlain(richClean(a.html || '')).match(/بقلم[:\s]*([\u0621-\u064a\u064b-\u0652]+)/)?.[1] || '';
+const penIn = a => a.pen || a.type === 'issue' && a.id.startsWith('n') && autoPen(a.by) || get('people', a.by)?.pen || richPlain(richClean(a.html || '')).match(/بقلم[:\s]*([\u0621-\u064a\u064b-\u0652]+)/)?.[1] || '';
 const span = s => s < 60 ? `${ar(Math.round(s))} ثانية` : s < 3600 ? `${ar(Math.round(s / 60))} د` : `${ar(Math.floor(s / 3600))} س${Math.round(s % 3600 / 60) ? ` و${ar(Math.round(s % 3600 / 60))} د` : ''}`;
 function repKeys() { // من أول عدد منشور أو أول زيارة إلى هذا الشهر
   const now = hKey(dayOf(Date.now())), first = [...posts().map(a => hKey(a.date)), ...Object.keys(statS?.months || {}), ...Object.keys(statS?.days || {}).map(d => hKey(d + '-01'))].filter(Boolean).sort()[0] || now, out = [];
@@ -881,14 +884,14 @@ function askedView() {
 function ideasView() {
   const l = ideasOf(false);
   return `<div class="wrap"><details id="add-idea" ${l.length ? '' : 'open'}><summary>أضيفي فكرة</summary><form class="newidea" data-form="idea"><input id="iTopic" data-loose placeholder="الموضوع" aria-label="الموضوع"><input id="iIdea" data-loose placeholder="فكرة أو سؤال أو اقتباس" aria-label="فكرة أو سؤال أو اقتباس"><input id="iSadr" data-loose placeholder="صدر البيت" aria-label="صدر البيت"><input id="iAjz" data-loose placeholder="عجز البيت" aria-label="عجز البيت"><input id="iPoet" data-loose placeholder="الشاعر أو المصدر" aria-label="الشاعر أو المصدر"><button class="main">أضيفيها</button></form></details>
-  ${l.length ? '' : '<p>البنك فاضي. إذا مرّ عليك بيت أو موضوع يستاهل، حطّيه هنا وخلّي صديقتك تصوّت عليه. ما يلزم تعبّين كل الخانات.</p>'}
+  ${l.length ? '' : `<p>البنك فاضي. إذا مرّ عليك بيت أو موضوع يستاهل، حطّيه هنا وخلّي ${pal()} تصوّت عليه. ما يلزم تعبّين كل الخانات.</p>`}
   <div class="ideas">${l.map(ideaCard).join('')}</div></div>`;
 }
 
 // ---------- الرئيسية ----------
 const sheetState = id => all('sheets').filter(s => s.issue === id).map(s => [s.by, !!s.done, !!s.text]);
 const nextStep = id => { const st = sheetState(id), me = st.find(s => s[0] === uid), she = st.find(s => s[0] !== uid);
-  const hers = !she?.[2] ? '' : get('archive', ownId(id, she[0]))?.pub ? '، وعدد صديقتك منشور' : she[1] ? '، وصديقتك أنهت نصّها' : '، وصديقتك تكتب';
+  const hers = !she?.[2] ? '' : get('archive', ownId(id, she[0]))?.pub ? `، وعدد ${pal()} منشور` : she[1] ? `، و${pal()} أنهت نصّها` : `، و${pal()} تكتب`;
   return get('archive', ownId(id))?.pub ? ['publish', `عددك منشور${hers}`, 'افتحي النشر'] : me?.[1] ? ['publish', `نصّك مكتمل${hers}`, 'انشري عددك'] : ['write', `${me?.[2] ? 'نصّك لسا مسودة' : 'ما بدأتِ نصّك'}${hers}`, me?.[2] ? 'كمّلي الكتابة' : 'ابدئي الكتابة']; };
 function homeView() {
   const list = issues(), i = issue(); if (!i) return emptyView();
@@ -1051,7 +1054,7 @@ function lookMove(k, by) { const d = D(), o = d.v.order, i = o.indexOf(k); [o[i]
 async function lookSave() {
   const d = D(), t = tab(), json = JSON.stringify(d.v);
   let old; try { old = await db.get(d.doc); } catch { return toast('ما انحفظ. تأكدي من الإنترنت وجرّبي مرة ثانية.'); }
-  if ((old?.at || 0) > d.at && !d.sure) { d.sure = true; return toast('صديقتك حفظت تعديلات بعد ما فتحتِ الصفحة. إذا ضغطتِ مرة ثانية يغلب تعديلك تعديلها.'); }
+  if ((old?.at || 0) > d.at && !d.sure) { d.sure = true; return toast(`${pal()} حفظت تعديلات بعد ما فتحتِ الصفحة. إذا ضغطتِ مرة ثانية يغلب تعديلك تعديلها.`); }
   sync('يُحفظ…');
   try {
     if (old?.json) await db.doc(d.doc + '-prev').set({ pub: false, json: old.json, at: Date.now() });
@@ -1122,7 +1125,7 @@ function archiveView() {
     ${arcOn === 'wait' ? '<p class="tag">نفتح الأرشيف…</p>' : arcOn === 'bad' ? '<p class="tag">ما قدرنا نفتح الأرشيف. حدّثي الصفحة.</p>' : l.length ? '' : `<p>${every.length ? 'ما لقينا شي بهذا البحث.' : 'الأرشيف فاضي. أضيفي أول عدد من تحت.'}</p>`}
     <div class="shelf">${l.map(x => `<button class="past" data-act="arcOpen" data-id="${esc(x.id)}">${BLOGGED.has(x.type) ? '<span class="cover">' : ''}${safeImg(x.thumb) ? `<img src="${safeImg(x.thumb)}" alt="" loading="lazy">` : `<span class="nopic">${BLOGGED.has(x.type) ? 'ش' : esc(x.title)}</span>`}${BLOGGED.has(x.type) ? `<span class="mast" aria-hidden="true"><span class="nm">شَذرات المِحبرة</span><span class="ln"><span class="tt${(x.title || '').length > 18 ? ' long' : ''}">${esc(x.title || '')}</span><span class="mo">${esc(fullDay(x.date))}</span></span></span></span>` : ''}<span class="tag">${ATYPES[x.type] || ''}، ${esc(nice(x.date))}${x.id.startsWith('issue:') || x.pub || !BLOGGED.has(x.type) ? '' : '، مو منشور'}</span><b>${esc(x.title)}</b>${x.sub ? `<span class="tag two">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>
     <details class="margin"><summary>إضافة عدد قديم</summary><form class="newidea" data-form="past"><input id="pTitle" data-loose placeholder="العنوان" aria-label="العنوان"><select id="pType" aria-label="النوع">${Object.entries(ATYPES).filter(([t]) => t !== 'issue').map(([t, n]) => `<option value="${t}">${n}</option>`).join('')}</select>${dateBox('pDate', today())}<input id="pUrl" data-loose placeholder="رابط المقال (اختياري)" aria-label="رابط المقال" dir="ltr"><textarea id="pText" data-loose rows="4" placeholder="النص (اختياري)" aria-label="النص"></textarea><label>الصور<input id="pPics" type="file" accept="image/*" multiple></label><button class="main">أضيفيه للأرشيف</button></form></details>
-    <details class="margin"><summary>نسخة احتياطية</summary><div class="newidea"><p>ملف واحد فيه نصوصكم وأعدادكم وأفكاركم وصورها، تحفظينه عندك. ما يدخل فيه نص صديقتك قبل ما تنهيه، ولا إيميلات المشتركين.</p><button data-act="backup">نزّلي النسخة</button>${ls.get('backup') ? `<p class="tag">آخر نسخة من هذا الجهاز: ${esc(nice(ls.get('backup')))}</p>` : ''}</div></details></div>`;
+    <details class="margin"><summary>نسخة احتياطية</summary><div class="newidea"><p>ملف واحد فيه نصوصكم وأعدادكم وأفكاركم وصورها، تحفظينه عندك. ما يدخل فيه نص ${pal()} قبل ما تنهيه، ولا إيميلات المشتركين.</p><button data-act="backup">نزّلي النسخة</button>${ls.get('backup') ? `<p class="tag">آخر نسخة من هذا الجهاز: ${esc(nice(ls.get('backup')))}</p>` : ''}</div></details></div>`;
 }
 const shotCache = {};
 function loadShots() {
@@ -1250,9 +1253,9 @@ const ACT = {
   new: () => newIssue(),
   done() {
     const s = get('sheets', mine());
-    if (s?.done) { edit('sheets', mine(), { done: false }); return toast('رجع مسودة، وما عاد يظهر لصديقتك'); }
+    if (s?.done) { edit('sheets', mine(), { done: false }); return toast(`رجع مسودة، وما عاد يظهر ل${pal()}`); }
     if (!s?.text?.trim()) return toast('اكتبي نصّك أول');
-    edit('sheets', mine(), { done: true, doneAt: Date.now() }); toast('انتهى نصّك، وصار يظهر لصديقتك', () => { edit('sheets', mine(), { done: false }); draw(); });
+    edit('sheets', mine(), { done: true, doneAt: Date.now() }); toast(`انتهى نصّك، وصار يظهر ل${pal()}`, () => { edit('sheets', mine(), { done: false }); draw(); });
   },
   peek() { ls.set('peek:' + cur, '1'); },
   start: k => edit('issues', cur, { kind: k }),
@@ -1273,7 +1276,7 @@ const ACT = {
   noteDone: id => edit('notes', id, { done: !get('notes', id).done }),
   noteDel: id => drop('notes', id, 'انحذفت الملاحظة'),
   delIssue() {
-    if (allSheets().some(s => s.by !== uid && s.text) && delSure !== cur) { delSure = cur; return toast('داخل هذا العدد نص لصديقتك، وبينحذف معه. إذا متأكدة اضغطي الحذف مرة ثانية.'); }
+    if (allSheets().some(s => s.by !== uid && s.text) && delSure !== cur) { delSure = cur; return toast(`داخل هذا العدد نص ل${pal()}، وبينحذف معه. إذا متأكدة اضغطي الحذف مرة ثانية.`); }
     delSure = ''; drop('issues', cur, 'انحذف العدد');
   },
   postPage: j => { postPg = +j; draw(true); },
@@ -1385,7 +1388,8 @@ async function boot(hot = {}) {
   use('mail')?.then(m => { mail = m; if (tab() === 'publish') { mailStatus(); draw(true); } if (tab() === 'stats' || tab() === 'people') { statsLoad(); draw(true); } });
   ls.set('writer', '1'); // زيارات الكاتبتين للمدونة ما تنحسب
   [db, user] = await Promise.all([use('db'), use('user')]);
-  uid = (await user?.id()) || 'me';
+  uid = (await user?.id()) || 'me'; myPen = await user?.pen?.() || '';
+  $('#remark .main').textContent = `أرسليه ل${pal()}`;
   if (await user?.can('data.write') === false) { readOnly = true; }
   let old = {}; try { old = hot.pend || JSON.parse(ls.get('pend') || '{}'); } catch {}
   if (!db) {

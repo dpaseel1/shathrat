@@ -62,6 +62,9 @@ function local() {
 }
 
 // ---------- مع Firebase: كتابة مشتركة ----------
+// اسم الكاتبة من حسابها. هنا أول أربع خانات من بصمة الإيميل فقط، لأن هذا الملف عام
+const PENS = { '3ce5': 'أثر', 'ef18': 'ومضة' };
+const penFor = async mail => { try { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('shathrat:' + (mail || '').trim().toLowerCase())); return PENS[[...new Uint8Array(h)].slice(0, 2).map(x => x.toString(16).padStart(2, '0')).join('')] || ''; } catch { return ''; } };
 async function shared() {
   const [{ initializeApp }, A, F] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(`${V}${m}.js`)));
   const app = initializeApp(window.FIREBASE), auth = A.getAuth(app), fs = F.getFirestore(app);
@@ -89,7 +92,7 @@ async function shared() {
     const out = document.getElementById('out'); out.hidden = false; out.onclick = () => A.signOut(auth);
 
     const fail = e => { throw { code: { 'permission-denied': 'not_granted', 'invalid-argument': 'invalid_argument' }[e.code] || 'unavailable', message: e.message }; };
-    const names = { [me.uid]: me.displayName || '' };
+    const pen = await penFor(me.email), names = { [me.uid]: pen || me.displayName || '' }; if (pen) out.textContent = `خروج من حساب ${pen}`;
     const put = (p, d) => F.setDoc(F.doc(fs, p), d, { merge: true }).catch(fail);
     const seen = {}; let mine = {}, handlers = [];
     const FRESH = 100000;
@@ -101,7 +104,7 @@ async function shared() {
 
     start({
       downloads, mail: mailer(() => me.getIdToken()),
-      user: { id: async () => me.uid, can: async () => true, profiles: async ids => {
+      user: { id: async () => me.uid, pen: async () => pen, can: async () => true, profiles: async ids => {
         const missing = ids.filter(i => !(i in names));
         await Promise.all(missing.map(async i => { try { names[i] = (await F.getDoc(F.doc(fs, 'presence/' + i))).data()?.name || ''; } catch {} }));
         return Object.fromEntries(ids.map(i => [i, { name: names[i] || '' }]));

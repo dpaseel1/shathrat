@@ -25,14 +25,19 @@ const tab = () => Object.hasOwn(TABS, location.hash.slice(1)) ? location.hash.sl
 // ---------- البيانات ----------
 const get = (c, id) => { const a = S[c].get(id), b = pend[c + '/' + id]; return a || b ? { ...a, ...b, id } : null; };
 const all = c => { const ids = new Set(S[c].keys()); for (const k in pend) if (k.startsWith(c + '/')) ids.add(k.slice(c.length + 1)); return [...ids].map(i => get(c, i)).filter(d => d && !d.gone); };
-const issues = () => all('issues').sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
-const issue = () => get('issues', cur);
+const issues = () => all('issues').filter(i => !i.id.startsWith('arc-')).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0));
+// قطعة من الأرشيف تنفتح لحالها: عددها يرجع لها مؤقتًا، ولما تطلعين يرجع العدد الحالي. والقديم اللي ما له عدد رقمه arc-
+let solo = null;
+const arcId = () => cur?.startsWith('arc-') ? cur.slice(4) : '', arcDoc = () => get('archive', arcId());
+const issue = () => { const i = get('issues', cur), a = arcId() && arcDoc(); return a ? { topic: a.title, date: a.date, kind: 'topic', idea: a.sub || '', ...i, id: cur } : i; };
 const mine = () => `${cur}~${uid}`;
 // كل كاتبة تنشر عددها لحالها: صفحته في المدونة وعنوانه وغلافه وتاريخه ورسالته مستقلة عن الثانية
 const ownId = (i = cur, by = uid) => `n${i}-${by.replace(/\W/g, '').slice(0, 8)}`;
-const ownMag = () => `${cur}~mag~${uid}`;
+const ownMag = () => arcId() ? `${cur}~mag` : `${cur}~mag~${uid}`;
 const ownTitle = () => (get('sheets', mine())?.title || issue()?.topic || '').trim();
-const ownDate = () => get('sheets', mine())?.date || get('archive', ownId())?.date || today();
+// تاريخ عدد كل وحدة يمشي مع اليوم، ويثبت على يوم نشرها هي
+const dateBy = (by, i = cur) => { const a = get('archive', ownId(i, by)); return a?.pub && a.date || today(); };
+const ownDate = () => dateBy(uid);
 const allSheets = () => all('sheets').filter(s => s.issue === cur).sort((a, b) => (a.first || 0) - (b.first || 0));
 // مسودة الثانية ما تنعرض أبدًا قبل «إنهاء النص»، وإذا انتهت قبلك تنتظر لين تنهين نصك أو تطلبين عرضها
 const peeked = () => ls.get('peek:' + cur) === '1';
@@ -114,8 +119,6 @@ function dateBox(id, v, bind = '') {
   const y = hijriOf(today()).y, o = (n, t) => `<option value="${n}">${t}</option>`, s = (k, l, list) => `<select id="${esc(id)}-${k}" data-h="${k}" aria-label="${l}" ${readOnly ? 'disabled' : ''}>${list}</select>`;
   return `<span class="hj" role="group" aria-label="التاريخ الهجري"><input type="hidden" id="${esc(id)}" value="${esc(v || '')}" ${bind}>${s('d', 'اليوم', Array.from({ length: 30 }, (_, i) => o(i + 1, ar(i + 1))).join(''))}${s('m', 'الشهر', HMONTHS.map((n, i) => o(i + 1, n)).join(''))}${s('y', 'السنة', [y + 1, y, y - 1, y - 2].map(n => o(n, ar(n))).join(''))}</span>`;
 }
-const issueDate = () => dateBox(`issues.${cur}.date`, issue()?.date, `data-c="issues" data-i="${esc(cur)}" data-k="date"`);
-const ownDateBox = () => dateBox(`sheets.${mine()}.date`, get('sheets', mine())?.date || get('archive', ownId())?.date, `data-c="sheets" data-i="${esc(mine())}" data-k="date"`);
 function fillDates() {
   main.querySelectorAll('.hj').forEach(b => {
     const h = hijriOf(b.querySelector('input').value) || hijriOf(today());
@@ -126,11 +129,11 @@ function fillDates() {
 let sig = '';
 function signature() {
   const t = tab();
-  return JSON.stringify([loaded, readOnly, t, cur, pick, size, issues().map(i => [i.id, i.topic, i.date]),
+  return JSON.stringify([loaded, readOnly, t, cur, pick, size, solo?.id, cur && ownDate(), issues().map(i => [i.id, i.topic, i.date]),
     startOf(issue()), t === 'write' && [ls.get('wide'), side, all('remarks').filter(r => r.issue === cur).map(r => [r.id, r.state, r.to, r.text]), allSheets().map(s => [s.id, s.done, shown(s), penOf(s.by)]), all('notes').filter(n => n.issue === cur).map(n => [n.id, n.done])],
-    t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.mushaf, c.photo?.length, c.type === 'post' && postOf(c).map(q => [q.k, q.i, q.num]), c.type === 'design' && c.at]), sheets().map(s => s.id)],
+    t === 'images' && [all('cards').filter(c => c.issue === cur).map(c => [c.id, c.saved, c.mushaf, c.photo?.length, c.type === 'post' && postOf(c).map(q => [q.k, q.i, q.num]), c.type === 'design' && c.at]), sheets().map(s => s.id)],
     t === 'publish' && [mailS, arcOn, allSheets().map(s => [s.id, s.done, s.pub, penOf(s.by), get('archive', ownId(cur, s.by))?.pub]), issue()?.pub],
-    t === 'home' && [arcOn, issues().map(i => [i.id, i.pub, sheetState(i.id), get('archive', ownId(i.id))?.pub])],
+    t === 'home' && [arcOn, FOUR.map(weekOf), issues().map(i => [i.id, i.pub, sheetState(i.id), get('archive', ownId(i.id))?.pub])],
     (t === 'stats' || t === 'people') && [statS, statFind, statNew, arcOn, repMode, repKey, repMode && [S.archive.size, S.suggest.size, all('people').map(p => p.pen)]],
     t === 'archive' && [arcOn, reading, arcType, arcFind, past().map(a => [a.id, a.at, a.pub])],
     readerAsks().length, t === 'asks' && readerAsks().map(x => x.id), (t === 'ideas' || t === 'asks') && all('ideas').map(i => [i.id, i.love, penOf(i.by)])]);
@@ -144,10 +147,11 @@ function rebuild() {
   const loose = [...main.querySelectorAll('[data-loose]')].map(e => [e.id, e.value]);
   const ed = main.querySelector('.page[data-rich]'), sel = getSelection(), at = ed && ed.contains(sel.anchorNode) ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null, held = a === ed;
   const list = issues(), unfolded = [...main.querySelectorAll('details[id][open]')].map(e => e.id);
-  if (loaded && !get('issues', cur)?.at || get('issues', cur)?.gone) cur = list[0]?.id || null;
+  if (solo && tab() !== 'images') { cur = solo.was; solo = null; }
+  if (!solo && loaded && !get('issues', cur)?.at || !solo && get('issues', cur)?.gone) cur = list[0]?.id || null;
   const t = tab(), inIssue = ISSUE_TABS.includes(t), here = PLACES.find(p => p[2].includes(inIssue ? 'home' : t)), dot = k => k === 'asks' && readerAsks().length ? `<small class="dot">${ar(readerAsks().length)}</small>` : '';
   $('#tabs').innerHTML = PLACES.map(p => `<button data-go="${p[2][0]}" ${p === here ? 'aria-current="page"' : ''}>${ico(p[1])}<span>${p[0]}</span>${p[2].map(dot).join('')}</button>`).join('');
-  $('#subs').innerHTML = `${inIssue ? `${cur && t !== 'write' ? `<b>${esc(issue()?.topic || 'عدد بلا عنوان')}</b>` : ''}` : ''}<nav aria-label="${inIssue ? 'خطوات العدد' : here[0]}">${(inIssue ? ISSUE_TABS : here[2]).map(k => `<button data-go="${k}" ${k === t ? 'aria-current="page"' : ''}>${TABS[k]}${dot(k)}</button>`).join('')}</nav>`;
+  $('#subs').innerHTML = solo ? `<b>${esc(solo.name)}</b><nav><button data-go="${solo.back}">${solo.back === 'home' ? 'رجوع للرئيسية' : 'رجوع للأرشيف'}</button></nav>` : `${inIssue ? `${cur && t !== 'write' ? `<b>${esc(issue()?.topic || 'عدد بلا عنوان')}</b>` : ''}` : ''}<nav aria-label="${inIssue ? 'خطوات العدد' : here[0]}">${(inIssue ? ISSUE_TABS : here[2]).map(k => `<button data-go="${k}" ${k === t ? 'aria-current="page"' : ''}>${TABS[k]}${dot(k)}</button>`).join('')}</nav>`;
   document.body.classList.toggle('looking', DESKS.includes(t));
   if (!loaded) return;
   document.body.classList.toggle('wide', tab() === 'write' && ls.get('wide') === '1');
@@ -180,10 +184,10 @@ function refresh() {
   main.querySelectorAll('[data-words]').forEach(e => { const n = count(get('sheets', e.dataset.words)?.text); e.textContent = n ? `${ar(n)} كلمة، قراءة حوالي ${ar(minsOf(n))} د` : ''; });
   presence(); paint(); openSuggest();
   if (tab() === 'images' && cur) preview();
-  if (['archive', 'publish', 'stats', 'people', 'home', 'look', 'letter'].includes(tab())) openArchive();
+  if (['archive', 'publish', 'stats', 'people', 'home', 'write', 'images', 'look', 'letter'].includes(tab())) openArchive();
   if (tab() === 'publish') mailStatus();
   if (tab() === 'stats' || tab() === 'people') statsLoad();
-  if (tab() === 'archive') loadShots();
+  if (tab() === 'archive') { loadShots(); loadCards(); }
 }
 const htmlOf = s => s?.html ?? (s?.text ? richFrom(s.text) : '');
 const blank = e => e.classList.toggle('blank', !e.textContent && !e.querySelector('li,blockquote,h2,h3') && e.children.length < 2);
@@ -310,7 +314,7 @@ function writeView() {
   return `<div class="wrap write"><header class="lead">${f('issues', cur, 'topic', 'موضوع العدد', { cls: 'topic' })}
     ${k === 'bayt' ? `<div class="bayt">${f('issues', cur, 'sadr', 'صدرُ البيتِ يُكتبُ هنا')}${f('issues', cur, 'ajz', 'وعجزُه يستقرُّ هنا')}</div>` : f('issues', cur, 'idea', STARTS[k][1], { rows: 2, cls: 'startText', label: STARTS[k][0] })}
     ${f('issues', cur, 'poet', k === 'bayt' ? 'اسم الشاعر' : 'المصدر أو القائل (اختياري)', { cls: 'poet' })}
-    <details id="about-issue"><summary>${STARTS[k][0]}، ${esc(nice(issue().date))}</summary><div class="about"><div class="starts" role="group" aria-label="بداية العدد">${Object.entries(STARTS).map(([s, [n]]) => `<button data-act="start" data-id="${s}" aria-pressed="${s === k}">${n}</button>`).join('')}</div>${issueDate()}${myPen ? '' : `<label>اسمك في العدد${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}</label>`}<button class="quiet" data-act="delIssue">حذف هذا العدد</button></div></details></header>
+    <details id="about-issue"><summary>${STARTS[k][0]}، ${esc(nice(ownDate()))}</summary><div class="about"><div class="starts" role="group" aria-label="بداية العدد">${Object.entries(STARTS).map(([s, [n]]) => `<button data-act="start" data-id="${s}" aria-pressed="${s === k}">${n}</button>`).join('')}</div>${myPen ? '' : `<label>اسمك في العدد${f('people', uid, 'pen', names[uid] || 'اكتبي اسمك هنا', { label: 'اسمك' })}</label>`}<button class="quiet" data-act="delIssue">حذف هذا العدد</button></div></details></header>
   <div class="who2" role="group" aria-label="الأوراق"><button data-act="side" data-id="me" aria-pressed="${on === 'me'}">نصّي</button>${pals.length ? pals.map(s => `<button data-act="side" data-id="${esc(s.by)}" aria-pressed="${on === s.by}">نص ${esc(penOf(s.by))}<small class="tag" data-who="${esc(s.by)}" data-done="${s.done ? 1 : ''}"></small></button>`).join('') : '<span class="tag">' + pal() + ' ما بدأت بعد</span>'}</div>
   <article class="sheet" ${on === 'me' ? '' : 'hidden'}>${readOnly || me?.done ? '' : richBar()}
     <label class="mytitle"><span class="tag">عنوان عددك</span>${f('sheets', mine(), 'title', issue().topic || 'العنوان اللي ينتشر فيه نصّك', { label: 'عنوان عددك' })}</label>
@@ -326,6 +330,7 @@ function writeView() {
 }
 
 function items() {
+  if (solo) return solo.list;
   const out = [];
   const cards = all('cards').filter(c => c.issue === cur);
   for (const t of FOUR) {
@@ -340,6 +345,7 @@ function items() {
 }
 function dataOf(it) {
   if (it.kind === 'cover') return issue() || {};
+  if (arcId() && 'mag essay'.includes(it.kind)) { const o = arcDoc() || {}, c = get('cards', it.id) || {}, h = richClean((o.html || '').replace(/⟦\d+⟧/g, '')); return it.kind === 'mag' ? { title: o.title, date: o.date, photo: safeImg(c.photo ?? (shotCache[arcShot(o)] || o.thumb)), pos: c.pos ?? o.pos } : { ...c, title: o.title, pen: o.pen, text: richText(h), paras: richParas(h), at: o.at }; }
   if (it.kind === 'mag') { const c = get('cards', it.id), old = get('cards', `${cur}~mag`); return { title: ownTitle(), date: ownDate(), photo: safeImg(c?.photo ?? old?.photo), pos: c?.pos ?? old?.pos }; }
   if (it.kind === 'essay') { const s = get('sheets', it.id); return { ...s, text: wordsOff(s?.text, s), paras: s?.html ? richParas(wordsOff(s.html, s, esc)) : null, topic: s?.title || issue()?.topic, pen: penOf(s?.by) }; }
   return get('cards', it.id) || {};
@@ -363,7 +369,7 @@ function postForm(it) {
   ${q.k === 'list' ? `<label>القائمة${f('cards', id, 'b' + i, 'كل سطر: الاسم: الوصف', { rows: 6 })}</label><p class="tag">النقطتين تفصل السطر عمودين، مثل «موقعنا: الأعداد».</p>` : ''}`}
   ${own ? '<p class="tag">صمّمتيه بحرية، فالصفحات والأسطر الجديدة والصور تنضاف من المحرّر.</p>' : n > 1 ? `<div class="row">${B('postUp', 'قدّميها', !p)}${B('postDown', 'أخّريها', p === n - 1)}${B('postDel', 'حذف الصفحة')}</div>` : ''}
   <label>لون النشر<select data-c="cards" data-i="${esc(id)}" data-k="look" data-or="night">${KINDS.post.themes.map(t => `<option value="${t}" ${dataOf(it).look === t ? 'selected' : ''}>${THEMES[t].name}</option>`).join('')}</select></label>
-  <div class="row"><button class="quiet" data-act="extra" data-id="post">+ هايلايت ثاني</button>${it.extra ? `<button class="quiet" data-act="delCard" data-id="${esc(id)}">حذف الهايلايت</button>` : ''}</div>`;
+  <div class="row">${solo ? '' : '<button class="quiet" data-act="extra" data-id="post">+ هايلايت ثاني</button>'}${it.extra ? `<button class="quiet" data-act="delCard" data-id="${esc(id)}">حذف الهايلايت</button>` : ''}</div>`;
 }
 const POSTKEYS = ['k', 't', 's', 'b', 'i', 'a', 'num'];
 /** يكتب الصفحات من جديد بترتيبها */
@@ -381,24 +387,24 @@ async function postPhoto(file) {
 
 function imagesView() {
   const it = picked(), K = KINDS[it.kind], c = get('cards', it.id);
-  const src = it.kind === 'cover' ? ['issues', cur] : it.kind === 'essay' ? ['sheets', it.id] : ['cards', it.id];
-  const zoomable = it.kind === 'mag' || it.kind === 'post' || designOf(it) || it.kind === 'essay' && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
+  const src = it.kind === 'cover' ? ['issues', cur] : it.kind === 'essay' && !arcId() ? ['sheets', it.id] : ['cards', it.id];
+  const zoomable = it.kind === 'mag' || it.kind === 'post' || designOf(it) || it.kind === 'essay' && !arcId() && get('sheets', it.id)?.by !== uid ? '' : `<label>حجم الخط<input type="range" min=".7" max="1.35" step=".05" id="zoom" data-c="${src[0]}" data-i="${esc(src[1])}" data-k="zoom" aria-label="حجم الخط"></label>`;
   const body = it.kind === 'cover' ? `<label>الموضوع${f('issues', cur, 'topic', 'موضوع العدد')}</label>${startFields().map(([k, l, ph, r]) => `<label>${l}${f('issues', cur, k, ph, { rows: r, label: l })}</label>`).join('')}`
-    : it.kind === 'mag' ? `<label>عنوان عددك${f('sheets', mine(), 'title', issue()?.topic || 'عنوان عددك')}</label><div class="fld">تاريخ عددك${ownDateBox()}</div>
+    : it.kind === 'mag' ? `${arcId() ? '' : `<label>عنوان عددك${f('sheets', mine(), 'title', issue()?.topic || 'عنوان عددك')}</label>`}
       <label>صورة الغلاف<input type="file" id="magPic" accept="image/*"></label>${c?.photo ? `<label>موضع الصورة<input type="range" min="0" max="100" step="1" id="magPos" data-c="cards" data-i="${esc(it.id)}" data-k="pos" aria-label="موضع الصورة"></label><div class="row"><button class="quiet" data-act="magClear" data-id="${esc(it.id)}">شيلي الصورة</button></div>` : '<p class="tag">بدون صورة يطلع الغلاف بالعودي وحرف الشين.</p>'}`
-    : it.kind === 'essay' ? `<p>النص يجي من ورقة الكتابة، وإذا طال يتوزّع على أكثر من صورة.</p>`
+    : it.kind === 'essay' ? `<p>${arcId() ? 'النص يجي من الأرشيف' : 'النص يجي من ورقة الكتابة'}، وإذا طال يتوزّع على أكثر من صورة.</p>`
     : it.kind === 'post' ? postForm(it)
     : K.fields.map(([k, l, ph, r]) => `<label>${l}${f('cards', it.id, k, ph, { rows: r, label: l })}</label>`).join('')
       + ('athar mazeed'.includes(it.kind) ? `<label class="check"><input type="checkbox" id="mushaf" data-c="cards" data-i="${esc(it.id)}" data-k="mushaf">الآية بخط المصحف (أدق مع علامات الوقف)</label>` : '')
-      + `<div class="row"><button class="quiet" data-act="extra" data-id="${it.kind}">+ ${K.name} ثانية هذا الأسبوع</button>${it.extra ? `<button class="quiet" data-act="delCard" data-id="${esc(it.id)}">حذف</button>` : ''}</div>`;
+      + (solo ? '' : `<div class="row"><button class="quiet" data-act="extra" data-id="${it.kind}">+ ${K.name} ثانية هذا الأسبوع</button>${it.extra ? `<button class="quiet" data-act="delCard" data-id="${esc(it.id)}">حذف</button>` : ''}</div>`);
   const chips = l => l.map(i => `<button data-pick="${esc(i.id)}" aria-pressed="${i.id === it.id}">${esc(i.name)}</button>`).join(''), para = FOUR.includes(it.kind) || it.kind === 'post', l = items();
   return `<div class="wrap"><div class="kinds"><div role="group" aria-label="الفقرات">${chips(l.filter(i => FOUR.includes(i.kind)))}</div><div role="group" aria-label="صور العدد">${chips(l.filter(i => !FOUR.includes(i.kind)))}</div></div>
   <div class="studio"><div class="form">${body}${zoomable}${'cover essay mag'.includes(it.kind) ? '' : '<p class="tag">للكلمة الغامقة حطّيها بين نجمتين: *كلمة*</p>'}</div>
-  <div>${readOnly ? '' : '<button class="main wideBtn" data-act="freeOpen">عدّلي التصميم بحرية</button>'}<div class="prev" id="prev"></div><div class="bar">${para ? paraBtns(it) : ''}${K.themes.length > 1 ? `<button ${para ? '' : 'class="main"'} data-act="saveAll">احفظي الصور</button>` : ''}${para || it.kind === 'cover' ? '<button data-act="copyCard">انسخي النص</button>' : ''}<select id="size" aria-label="مقاس الصورة">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === postBy(it) ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div></div></div></div>`;
+  <div>${readOnly ? '' : '<button class="main wideBtn" data-act="freeOpen">عدّلي التصميم بحرية</button>'}<div class="prev" id="prev"></div><div class="bar">${para ? saveBtn(it) + paraBtns(it).replaceAll('class="main"', savedOf(c) ? 'class="main"' : '') : ''}${K.themes.length > 1 ? `<button ${para ? '' : 'class="main"'} data-act="saveAll">نزّلي الصور</button>` : ''}${para || it.kind === 'cover' ? '<button data-act="copyCard">انسخي النص</button>' : ''}<select id="size" aria-label="مقاس الصورة">${Object.entries(SIZES).map(([k, s]) => `<option value="${k}" ${k === postBy(it) ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div></div></div></div>`;
 }
 // ---------- التصميم الحر (design.js) ----------
 // التصميم ينحفظ لحاله، وكلامه يبقى من خاناته. والقالب الدائم tpl يمشي على كل عدد ما له تصميم خاص
-const designId = it => `${cur}~design~${it.id.replace(cur + '~', '')}`;
+const designId = it => { const n = it.id.indexOf('~'); return n < 0 ? `${cur}~design~${it.id}` : `${it.id.slice(0, n)}~design~${it.id.slice(n + 1)}`; };
 const designOf = it => { const d = designClean(get('cards', designId(it))?.design || it.kind !== 'post' && get('cards', `tpl~design~${it.kind}`)?.design || ''); if (d && it.kind === 'wamda') d.els.forEach(e => { if (e.f === 'pen') delete e.pre; }); return d; }; // ومضة باسم الكاتبة وحده
 const designKeys = it => it.kind === 'post' ? Object.keys(postVals(postOf(dataOf(it)))) : it.kind === 'cover' ? ['topic', 'sadr', 'ajz', 'idea', 'poet'] : it.kind === 'mag' ? ['title'] : it.kind === 'essay' ? ['title', 'pen', 'text'] : KINDS[it.kind].fields.map(x => x[0]);
 function designVals(it) { if (it.kind === 'post') return postVals(postOf(dataOf(it))); const d = dataOf(it), v = Object.fromEntries(designKeys(it).map(k => [k, d[k] || ''])); if (it.kind === 'mag') v.date = hijri(d.date); if (it.kind === 'essay') { v.title = d.title || d.topic || ''; v.paras = d.paras; v.stamp = d.at || d.text?.length; } return v; }
@@ -411,8 +417,8 @@ async function designPics(it, d) {
   const p = d.els.some(e => e.t === 'photo') && dataOf(it).photo; if (p) try { out.photo = await picEl(p); } catch {} return out;
 }
 /** صور العنصر بكل ألوانه: من تصميمه الحر إذا له تصميم، وإلا من القالب */
-async function pagesOf(it, key, only) {
-  const K = KINDS[it.kind], d = dataOf(it), D = designOf(it) || (it.kind === 'post' ? (await artReady, designBase(it, key)) : null); await artReady;
+async function pagesOf(it, key, only, one) {
+  const K = one ? { ...KINDS[it.kind], themes: [KINDS[it.kind].themes[0]] } : KINDS[it.kind], d = dataOf(it), D = designOf(it) || (it.kind === 'post' ? (await artReady, designBase(it, key)) : null); await artReady;
   if (D) { await Promise.all([...new Set(D.els.filter(e => e.face).map(e => e.face))].map(f => document.fonts.load(`40px ${FACES[f][1]}`, 'شذرات').catch(() => {}))); const ims = await designPics(it, D), V = designVals(it); return K.themes.map(t => ({ t, pages: designRender(D, t, key, V, ims, only) })); }
   const spec = await withPhoto(K.spec(d)); return K.themes.map(t => ({ t, pages: compose(spec, t, key, +d.zoom || 1) }));
 }
@@ -423,7 +429,7 @@ async function designOpen(t) {
   try { await Free.open({
     name: it.name, themes: K.themes, theme: K.themes.includes(t) ? t : K.themes[0], size: postBy(it), page: it.kind === 'post' ? postAt(it) : 0, design: designOf(it), original: key => designClean(designBase(it, key)), vals: () => designVals(it), say: toast,
     label: f => names[f] || it.kind === 'post' && ({ t: 'العنوان', s: 'سطر تحت العنوان', b: 'الكلام' }[f[0]]) || { topic: 'الموضوع', title: 'العنوان', sadr: 'صدر البيت', ajz: 'عجز البيت', idea: 'البداية', poet: 'الشاعر أو المصدر', pen: 'اسم الكاتبة', date: 'التاريخ', text: 'نص العدد', pageno: 'رقم الصفحة' }[f] || 'نص',
-    can: f => designKeys(it).includes(f) && f !== 'text' && !(it.kind === 'essay' && (f === 'pen' || !mineToo)),
+    can: f => !(arcId() && it.kind === 'mag') && designKeys(it).includes(f) && f !== 'text' && !(it.kind === 'essay' && (f === 'pen' || !mineToo)),
     set: (f, v) => { if (!still()) return; if (it.kind === 'post') postSet(it, f, v); else if (it.kind === 'cover') edit('issues', cur, { [f]: v }, 500); else if (it.kind === 'mag') edit('sheets', mine(), { title: v }, 500); else edit(it.kind === 'essay' ? 'sheets' : 'cards', it.id, { [f]: v }, 500); },
     pic: designPic, pics: d => designPics(it, d), setPhoto,
     putPic: putShot,
@@ -453,8 +459,9 @@ function preview() {
   }, 140);
 }
 const fname = s => s.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-|-$/g, '');
-const stamp = () => fname(`${issue()?.topic || 'عدد'}-${hijriFile(issue()?.date || today())}`);
-const shotName = (it, t, j, n) => `${fname(it.name)}-${THEMES[t].name}${n > 1 ? '-' + (j + 1) : ''}-${hijriFile(issue()?.date || today())}.png`;
+const shotDay = it => arcId() ? issue()?.date : it && savedOf(get('cards', it.id)) || (it?.kind === 'essay' ? dateBy(get('sheets', it.id)?.by || uid) : ownDate());
+const stamp = () => fname(`${issue()?.topic || 'عدد'}-${hijriFile(ownDate())}`);
+const shotName = (it, t, j, n) => `${fname(it.name)}-${THEMES[t].name}${n > 1 ? '-' + (j + 1) : ''}-${hijriFile(shotDay(it))}.png`;
 
 async function save(filename, blob, canvas) {
   if (downloads) {
@@ -494,6 +501,15 @@ function article() { // عدد الكاتبة نفسها، ببدايته وتن
 const SOCIAL = [['wa', 'الواتس', 'https://whatsapp.com/channel/0029VbEXAw31yT29IKUeNp1u'], ['insta', 'انستغرام', 'https://www.instagram.com/shathrat101']];
 const paraKey = (it, p) => `${it.id.split('~').slice(1).join('_')}_${p}`;
 const paraBtns = it => SOCIAL.map(([p, n]) => { const on = issue()?.pub?.[paraKey(it, p)]; return `<button class="${on ? 'went' : 'main'}" data-act="para" data-id="${p}|${esc(it.id)}" ${on ? `aria-label="${n}، نزلت ${esc(nice(on))}. اضغطي لإلغاء العلامة"` : ''}>${on ? `${TICK}${n}` : `انشريها في ${n}`}</button>`; }).join('');
+/** متى انحفظت الفقرة في الأرشيف. اللي نزلت في الواتس أو انستغرام قبل زر الحفظ تنحسب محفوظة */
+const savedOf = c => !c || c.gone ? '' : c.saved ?? (SOCIAL.map(([p]) => get('issues', c.issue)?.pub?.[paraKey(c, p)]).filter(Boolean).sort()[0] || '');
+const saveBtn = it => { const on = savedOf(get('cards', it.id)); return `<button class="${on ? 'went' : 'main'}" data-act="cardSave" data-id="${esc(it.id)}" ${on ? `aria-label="محفوظة في الأرشيف من ${esc(nice(on))}. اضغطي لإلغاء الحفظ"` : ''}>${on ? `${TICK}في الأرشيف` : 'احفظيها في الأرشيف'}</button>`; };
+function cardSave(id) {
+  const c = get('cards', id), was = savedOf(c); if (readOnly) return;
+  if (!was && !filled(picked())) return toast('اكتبي الفقرة أول');
+  edit('cards', id, was ? { saved: '' } : { saved: today(), savedBy: uid }); draw(true);
+  toast(was ? 'طلعت من الأرشيف، وكلامها وتصميمها باقين هنا' : 'انحفظت في الأرشيف', was ? () => { edit('cards', id, { saved: was }); draw(true); } : null);
+}
 const TICK = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.500l4 4 8-9"/></svg>';
 const mark = (k, v) => { const now = () => issue().pub || {}; edit('issues', cur, { pub: { ...now(), [k]: v } }); draw(true); };
 const markMine = (k, v, id = mine()) => { edit('sheets', id, { pub: { ...get('sheets', id)?.pub, [k]: v } }); draw(true); };
@@ -511,6 +527,7 @@ async function para(v) {
   let done = !phone;
   if (phone && navigator.canShare({ files: pics })) { try { await navigator.share({ files: pics }); done = true; } catch (e) { if (e?.name === 'AbortError') return toast(`ما انشرت. ${said}.`); } }
   if (!phone || !done) { for (const f of files) await save(f.name, f.blob, f.canvas); }
+  if (!get('cards', id)?.saved) edit('cards', id, { saved: today(), savedBy: uid });
   if (cur === home) { mark(k, today()); toast(`${said}${phone && done ? '' : '، والصور محفوظة'}. علّمناها نزلت في ${n}`, () => { if (cur === home) mark(k, ''); }); }
 }
 function publishView() {
@@ -893,11 +910,26 @@ const sheetState = id => all('sheets').filter(s => s.issue === id).map(s => [s.b
 const nextStep = id => { const st = sheetState(id), me = st.find(s => s[0] === uid), she = st.find(s => s[0] !== uid);
   const hers = !she?.[2] ? '' : get('archive', ownId(id, she[0]))?.pub ? `، وعدد ${pal()} منشور` : she[1] ? `، و${pal()} أنهت نصّها` : `، و${pal()} تكتب`;
   return get('archive', ownId(id))?.pub ? ['publish', `عددك منشور${hers}`, 'افتحي النشر'] : me?.[1] ? ['publish', `نصّك مكتمل${hers}`, 'انشري عددك'] : ['write', `${me?.[2] ? 'نصّك لسا مسودة' : 'ما بدأتِ نصّك'}${hers}`, me?.[2] ? 'كمّلي الكتابة' : 'ابدئي الكتابة']; };
+// فقرات الأسبوع (من الأحد): وش انحفظ، ومن سوّاه، ووش باقي
+const weekFrom = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); return d; };
+const isoDay = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+function weekOf(t) {
+  const w = weekFrom(), iso = isoDay(w), l = all('cards').filter(c => c.type === t && !c.issue?.startsWith('arc-') && c.issue !== 'tpl').sort((a, b) => (b.at || 0) - (a.at || 0)).map(c => [c, savedOf(c)]);
+  const done = l.find(([, s]) => s >= iso), c = (done || l.find(([c, s]) => !s && c.at >= +w && filled({ id: c.id, kind: t })) || [])[0];
+  return c ? [done ? 'done' : 'draft', c.id, penOf(c.savedBy || c.by), (c.savedBy || c.by) === uid] : ['none'];
+}
+function weekGo(t) {
+  const [s, id] = weekOf(t), c = id && get('cards', id); if (c && c.issue !== cur) return cardOpen(id, 'home');
+  const free = i => !filled({ id: i, kind: t }); pick = s !== 'none' ? id : free(`${cur}~${t}`) ? `${cur}~${t}` : all('cards').find(c => c.issue === cur && c.type === t && free(c.id))?.id;
+  if (!pick) ACT.extra(t); location.hash = 'images';
+}
+const weekView = () => `<section><h2 class="sec">فقرات هالأسبوع</h2><ul class="lines week">${FOUR.map(t => { const [s, , who, me] = weekOf(t); return `<li><button data-act="weekGo" data-id="${t}" data-s="${s}"><b>${KINDS[t].name}</b><small>${s === 'done' ? `${TICK}${me ? 'سوّيتيها' : `سوّتها ${esc(who)}`}` : s === 'draft' ? `${me ? 'بديتيها' : `بدتها ${esc(who)}`}، وما انحفظت` : 'باقية'}</small></button></li>`; }).join('')}</ul></section>`;
 function homeView() {
   const list = issues(), i = issue(); if (!i) return emptyView();
   const [go, say, b] = nextStep(cur), o = opener(i), rest = list.filter(x => x.id !== cur);
-  return `<div class="wrap slim home"><section class="now"><p class="tag">${esc(nice(i.date))}</p><h1>${esc(i.topic || 'عدد بلا عنوان')}</h1>${o ? `<p class="open">${esc(o)}</p>` : ''}<p class="tag">${say}</p><div class="row"><button class="main" data-go="${go}">${b}</button><button data-go="images">الفقرات</button></div></section>
-  <section><div class="row between"><h2 class="sec">${rest.length ? 'بقية الأعداد' : 'عدد ثاني'}</h2><button data-act="new">عدد جديد</button></div>${rest.length ? `<ul class="lines">${rest.map(x => `<li><button data-issue="${esc(x.id)}"><b>${esc(x.topic || 'عدد بلا عنوان')}</b><small>${esc(nice(x.date))}</small><small>${nextStep(x.id)[1]}</small></button></li>`).join('')}</ul>` : ''}</section></div>`;
+  return `<div class="wrap slim home"><section class="now"><p class="tag">${esc(nice(ownDate()))}</p><h1>${esc(i.topic || 'عدد بلا عنوان')}</h1>${o ? `<p class="open">${esc(o)}</p>` : ''}<p class="tag">${say}</p><div class="row"><button class="main" data-go="${go}">${b}</button><button data-go="images">الفقرات</button></div></section>
+  ${weekView()}
+  <section><div class="row between"><h2 class="sec">${rest.length ? 'بقية الأعداد' : 'عدد ثاني'}</h2><button data-act="new">عدد جديد</button></div>${rest.length ? `<ul class="lines">${rest.map(x => `<li><button data-issue="${esc(x.id)}"><b>${esc(x.topic || 'عدد بلا عنوان')}</b><small>${esc(nice(get('archive', ownId(x.id))?.pub ? dateBy(uid, x.id) : x.date))}</small><small>${nextStep(x.id)[1]}</small></button></li>`).join('')}</ul>` : ''}</section></div>`;
 }
 
 // ---------- محرّر الشكل: واحد للمدونة وواحد للنشرة، وكل واحد ينحفظ وينتشر لحاله ----------
@@ -1088,7 +1120,7 @@ addEventListener('message', e => {
 });
 
 // ---------- الأرشيف ----------
-const ATYPES = { essay: 'مقال', issue: 'عدد', athar: 'أثر', jathwa: 'جِذوة', wamda: 'ومضة', mazeed: 'مَزيد الجُمعة' };
+const ATYPES = { essay: 'مقال', issue: 'عدد', athar: 'أثر', jathwa: 'جِذوة', wamda: 'ومضة', mazeed: 'مَزيد الجُمعة', post: 'هايلايت' };
 const BLOGGED = new Set(['essay', 'issue']); // اللي ينعرض في المدونة العامة
 let arcOn = '', reading = '', arcType = '', arcFind = '';
 function openArchive() {
@@ -1098,20 +1130,76 @@ function openArchive() {
   db.collection('archive').onSnapshot(s => {
     S.archive = new Map(s.docs.map(d => [d.id, d.data()]));
     if (!s.metadata.fromCache || s.docs.length) arcOn = 'on';
-    if (['archive', 'publish', 'stats', 'people', 'home'].includes(tab())) draw(); if (DESKS.includes(tab())) { lookIssues(); if (tab() === 'letter') lookFrame(); }
+    if (['archive', 'publish', 'stats', 'people', 'home', 'write', 'images'].includes(tab())) draw(); if (DESKS.includes(tab())) { lookIssues(); if (tab() === 'letter') lookFrame(); }
   }, () => { arcOn = 'bad'; if (tab() === 'archive') draw(); });
 }
 // القديم المحفوظ + أعداد الموقع اللي انعلّم إنها نزلت
-const past = () => [...all('archive'), ...issues().filter(i => (Object.entries(i.pub || {}).some(([k, v]) => v && k.startsWith('issue_')) || all('sheets').some(s => s.issue === i.id && Object.values(s.pub || {}).some(Boolean))) && !all('archive').some(a => a.id === 'n' + i.id || a.id.startsWith(`n${i.id}-`))).map(i => ({ id: 'issue:' + i.id, type: 'issue', title: i.topic || 'عدد بلا عنوان', sub: opener(i), date: i.date, at: i.at }))]
+const mainText = c => c.type === 'post' ? postOf(c).map(q => q.t || q.b).find(v => v.trim()) || '' : (c.type === 'athar' || c.type === 'mazeed') && c.quote?.trim() || c.body || '';
+const savedCards = () => all('cards').filter(c => (FOUR.includes(c.type) || c.type === 'post') && !c.issue?.startsWith('arc-') && savedOf(c) && filled({ id: c.id, kind: c.type })).map(c => ({ id: 'card:' + c.id, card: c.id, type: c.type, title: KINDS[c.type].name, sub: mainText(c).replace(/\*/g, ''), html: cardText({ id: c.id, kind: c.type }), date: savedOf(c), at: c.at, pen: penOf(c.savedBy || c.by) }));
+// الفقرة القديمة إذا انعادت بالقالب وانحفظت، تطلع بشكلها الجديد مكان القديم
+const arcCard = a => { const c = FOUR.includes(a.type) && get('cards', `arc-${a.id}~${a.type}`); return c && c.saved && !c.gone ? { ...a, card: c.id, sub: mainText(c).replace(/\*/g, '') || a.sub, at: Math.max(a.at || 0, c.at || 0) } : a; };
+const arcShot = a => { const n = (a.pics || []).find(k => !a.social?.includes(k)); return n == null ? '' : `${a.id}~${n}`; };
+const plainLines = h => richPlain(richClean((h || '').replace(/⟦\d+⟧/g, ''))).split('\n').map(l => l.trim()).filter(Boolean);
+/** خانات القالب من الفقرة القديمة */
+function arcSeed(a) {
+  const l = plainLines(a.html), s = (a.sub || '').trim(), same = x => bare(x).replace(/\s+/g, ' ').trim() === bare(s).replace(/\s+/g, ' ').trim();
+  if (a.type === 'wamda') return { body: l.join('\n') || s, pen: a.pen || '' };
+  if (a.type === 'jathwa') { const n = s.lastIndexOf('،'); return { body: l.join('\n'), book: n > 0 ? s.slice(0, n).trim() : s, author: n > 0 ? s.slice(n + 1).trim() : '' }; }
+  const i = s ? l.findIndex(same) : -1, pre = i > 0 ? l.slice(0, i) : [], rest = i < 0 ? l : l.slice(i + 1), out = { quote: s };
+  if (a.type === 'mazeed') { if (rest.length > 1 && /^اللهم/.test(bare(rest.at(-1)))) out.dua = rest.pop(); out.body = [...pre, ...rest].join('\n'); return out; }
+  if (rest.length > 1 && rest.at(-1).length < 80 && /^(المصدر|تفسير|رواه|صحيح)/.test(bare(rest.at(-1)))) out.source = rest.pop();
+  return { ...out, intro: pre.join('\n'), body: rest.join('\n') };
+}
+function soloOpen(iss, list, name, back) { flushAll(); const was = solo?.was ?? cur; cur = iss; solo = { was, list, name, back, id: list[0].id }; pick = list[0].id; postPg = 0; location.hash = 'images'; }
+const cardOpen = (id, back = 'archive') => { const c = get('cards', id); soloOpen(c.issue, [{ id, kind: c.type, name: KINDS[c.type].name }], KINDS[c.type].name, back); };
+async function arcEdit(id) {
+  const a = get('archive', id), iss = 'arc-' + id; if (readOnly) return;
+  if (FOUR.includes(a.type)) {
+    const k = `${iss}~${a.type}`, seed = arcSeed(a); if (!get('cards', k)) edit('cards', k, { issue: iss, type: a.type, ...seed });
+    soloOpen(iss, [{ id: k, kind: a.type, name: KINDS[a.type].name }], KINDS[a.type].name, 'archive');
+    return seed.body ? 0 : toast('كلامها مو محفوظ مع الصورة القديمة. اكتبيه مرة وحدة ويبقى');
+  }
+  const s = arcShot(a); if (s && !shotCache[s]) { sync('نفتح الصورة…'); try { shotCache[s] = safeImg((await db.get('shots/' + s))?.src); } catch {} sync(''); }
+  soloOpen(iss, [{ id: `${iss}~mag`, kind: 'mag', name: KINDS.mag.name }, { id: `${iss}~text`, kind: 'essay', name: 'صور النص' }], a.title || ATYPES[a.type], 'archive');
+}
+// تعديل نص المقال القديم في مكانه. الصور اللي داخله تبقى مكانها
+let arcEd = null;
+const arcTake = () => { const b = $('#arcBody').cloneNode(true); b.querySelectorAll('img[data-shot]').forEach(i => i.replaceWith(`⟦${i.dataset.shot.split('~').pop()}⟧`)); Object.assign(arcEd, { title: $('#arcTitle').value, sub: $('#arcSub').value, html: richClean(b.innerHTML) }); };
+function arcWrite(id) {
+  const a = get('archive', id); if (a.type === 'issue') { open(id.slice(1, id.lastIndexOf('-'))); location.hash = 'write'; return; }
+  if (arcEd?.id !== id) arcEd = { id, at: a.at, title: a.title || '', sub: a.sub || '', html: richClean(a.html || '') }; arcEd.on = true; draw(true); $('#arcBody').focus({ preventScroll: true });
+}
+function arcKeep() {
+  arcTake(); const { id, at, title, sub, html } = arcEd, a = get('archive', id); if (!title.trim()) return toast('اكتبي العنوان');
+  if ((a.at || 0) !== (at || 0) && !arcEd.sure) { arcEd.sure = true; return toast(`${pal()} عدّلت عليه بعد ما فتحتيه. إذا ضغطتِ مرة ثانية يغلب تعديلك تعديلها.`); }
+  const was = { title: a.title || '', sub: a.sub || '', html: a.html || '' }; edit('archive', id, { title: title.trim(), sub: sub.trim(), html }); arcEd = null; draw(true);
+  toast(a.pub ? 'انحفظ، وتحدّث في المدونة' : 'انحفظ', () => { edit('archive', id, was); draw(true); });
+}
+const inText = h => h.replace(/⟦(\d+)⟧/g, (_, n) => `<img data-shot="${esc(reading)}~${n}" alt="صورة من العدد">`);
+const arcForm = a => `<div class="wrap read editing"><div class="row"><button class="main" data-act="arcKeep">${a.pub ? 'احفظي وحدّثي المدونة' : 'احفظي التعديل'}</button><button data-act="arcQuit">إلغاء</button></div><label>العنوان<input id="arcTitle" value="${esc(arcEd.title)}" autocomplete="off"></label><label>سطر تحت العنوان<textarea id="arcSub" rows="2">${esc(arcEd.sub)}</textarea></label><div class="body" id="arcBody" contenteditable="true" role="textbox" aria-multiline="true" aria-label="النص">${inText(arcEd.html)}</div></div>`;
+// المصغّرات تنرسم من القالب نفسه، وحدة وحدة ولما توصلينها فقط
+const cardPics = {}; let cardLine = Promise.resolve(), cardSee = null;
+const cardKey = id => { const c = get('cards', id), k = { id, kind: c?.type }; return [id, c?.at, get('cards', designId(k))?.at, get('cards', `tpl~design~${c?.type}`)?.at].join('|'); };
+const cardImg = id => { const p = cardPics[id], ok = p?.[0] === cardKey(id); return `<img data-card="${esc(id)}" ${ok ? `src="${p[1]}"` : ''} alt="">`; };
+function loadCards() {
+  cardSee?.disconnect(); cardSee = new IntersectionObserver(l => l.filter(x => x.isIntersecting).forEach(({ target: e }) => { cardSee.unobserve(e); cardLine = cardLine.then(async () => {
+    const id = e.dataset.card, key = cardKey(id); if (!e.isConnected) return;
+    if (cardPics[id]?.[0] !== key) { const s = (await pagesOf({ id, kind: get('cards', id).type }, '4x5', 0, true))[0].pages[0], k = document.createElement('canvas'); k.width = 360; k.height = 450; k.getContext('2d').drawImage(s, 0, 0, 360, 450); cardPics[id] = [key, k.toDataURL('image/jpeg', .85)]; }
+    e.src = cardPics[id][1];
+  }).catch(() => {}); }), { rootMargin: '300px' });
+  main.querySelectorAll('img[data-card]:not([src])').forEach(e => cardSee.observe(e));
+}
+const past = () => [...all('archive').map(arcCard), ...savedCards(), ...issues().filter(i => (Object.entries(i.pub || {}).some(([k, v]) => v && k.startsWith('issue_')) || all('sheets').some(s => s.issue === i.id && Object.values(s.pub || {}).some(Boolean))) && !all('archive').some(a => a.id === 'n' + i.id || a.id.startsWith(`n${i.id}-`))).map(i => ({ id: 'issue:' + i.id, type: 'issue', title: i.topic || 'عدد بلا عنوان', sub: opener(i), date: i.date, at: i.at }))]
   .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.type === 'essay' ? -1 : 1));
 const fullDay = d => hijri(d);
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : '';
 const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u || '') ? u : '';
 function archiveView() {
   const a = reading && get('archive', reading);
+  if (a && !a.gone && arcEd?.on && arcEd.id === a.id) return arcForm(a);
   if (a && !a.gone) return `<div class="wrap read"><div class="row"><button data-act="arcBack">رجوع للأرشيف</button></div>
     <p class="tag">${esc(ATYPES[a.type] || '')}، ${esc(fullDay(a.date))}${a.pen ? `، ${esc(a.pen)}` : ''}</p><h1>${esc(a.title)}</h1>${a.sub ? `<p class="sub">${esc(a.sub)}</p>` : ''}
-    <div class="row"><button data-act="arcCopy" data-id="${esc(a.id)}">انسخي النص بالتنسيق</button>${safeUrl(a.url) ? `<a class="btn" href="${safeUrl(a.url)}" target="_blank" rel="noopener">افتحيه في كتابة</a>` : ''}</div>
+    <div class="row">${readOnly ? '' : `<button class="main" data-act="arcEdit" data-id="${esc(a.id)}">${FOUR.includes(a.type) ? 'عدّليها بالقالب' : 'الغلاف والصور بأي مقاس'}</button>${a.type === 'essay' || a.type === 'issue' && a.by === uid && get('issues', a.id.slice(1, a.id.lastIndexOf('-'))) ? `<button data-act="arcWrite" data-id="${esc(a.id)}">عدّلي النص</button>` : ''}`}<button data-act="arcCopy" data-id="${esc(a.id)}">انسخي النص بالتنسيق</button>${safeUrl(a.url) ? `<a class="btn" href="${safeUrl(a.url)}" target="_blank" rel="noopener">افتحيه في كتابة</a>` : ''}</div>
     ${!BLOGGED.has(a.type) ? '' : `<div class="row pubbed"><span>${a.pub ? 'منشور في المدونة العامة، والكل يقدر يقرأه.' : 'مو منشور في المدونة. ما يشوفه إلا أنتما.'}</span><button ${a.pub ? '' : 'class="main"'} data-act="arcPub" data-id="${esc(a.id)}">${a.pub ? 'أخفيه من المدونة' : 'انشريه في المدونة'}</button>${a.pub ? `<a class="btn" href="/blog/${esc(a.id)}" target="_blank">شوفيه في المدونة</a>` : ''}</div>`}
     <div class="body">${richLinks(richClean(a.html || '')).replace(/⟦(\d+)⟧/g, (_, n) => `<img data-shot="${esc(a.id)}~${n}" alt="صورة من العدد">`)}</div>
     ${a.pics?.length ? `<h2 class="sec">صور العدد</h2><div class="pics">${a.pics.map(n => `<figure><img data-shot="${esc(a.id)}~${+n}" alt="صورة العدد"><button data-act="arcSave" data-id="${esc(a.id)}~${+n}">حفظ الصورة</button></figure>`).join('')}</div>` : ''}
@@ -1123,8 +1211,8 @@ function archiveView() {
     <div class="row"><input id="arcFind" type="search" data-loose placeholder="ابحثي في العناوين والنصوص" aria-label="بحث في الأرشيف" autocomplete="off"></div>
     <div class="kinds arcKinds"><button data-act="arcType" data-id="" aria-pressed="${!arcType}">الكل <small>${ar(every.length)}</small></button>${types.map(t => `<button data-act="arcType" data-id="${t}" aria-pressed="${arcType === t}">${ATYPES[t]} <small>${ar(every.filter(x => x.type === t).length)}</small></button>`).join('')}</div>
     ${arcOn === 'wait' ? '<p class="tag">نفتح الأرشيف…</p>' : arcOn === 'bad' ? '<p class="tag">ما قدرنا نفتح الأرشيف. حدّثي الصفحة.</p>' : l.length ? '' : `<p>${every.length ? 'ما لقينا شي بهذا البحث.' : 'الأرشيف فاضي. أضيفي أول عدد من تحت.'}</p>`}
-    <div class="shelf">${l.map(x => `<button class="past" data-act="arcOpen" data-id="${esc(x.id)}">${BLOGGED.has(x.type) ? '<span class="cover">' : ''}${safeImg(x.thumb) ? `<img src="${safeImg(x.thumb)}" alt="" loading="lazy">` : `<span class="nopic">${BLOGGED.has(x.type) ? 'ش' : esc(x.title)}</span>`}${BLOGGED.has(x.type) ? `<span class="mast" aria-hidden="true"><span class="nm">شَذرات المِحبرة</span><span class="ln"><span class="tt${(x.title || '').length > 18 ? ' long' : ''}">${esc(x.title || '')}</span><span class="mo">${esc(fullDay(x.date))}</span></span></span></span>` : ''}<span class="tag">${ATYPES[x.type] || ''}، ${esc(nice(x.date))}${x.id.startsWith('issue:') || x.pub || !BLOGGED.has(x.type) ? '' : '، مو منشور'}</span><b>${esc(x.title)}</b>${x.sub ? `<span class="tag two">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>
-    <details class="margin"><summary>إضافة عدد قديم</summary><form class="newidea" data-form="past"><input id="pTitle" data-loose placeholder="العنوان" aria-label="العنوان"><select id="pType" aria-label="النوع">${Object.entries(ATYPES).filter(([t]) => t !== 'issue').map(([t, n]) => `<option value="${t}">${n}</option>`).join('')}</select>${dateBox('pDate', today())}<input id="pUrl" data-loose placeholder="رابط المقال (اختياري)" aria-label="رابط المقال" dir="ltr"><textarea id="pText" data-loose rows="4" placeholder="النص (اختياري)" aria-label="النص"></textarea><label>الصور<input id="pPics" type="file" accept="image/*" multiple></label><button class="main">أضيفيه للأرشيف</button></form></details>
+    <div class="shelf">${l.map(x => `<button class="past" data-act="arcOpen" data-id="${esc(x.id)}">${BLOGGED.has(x.type) ? '<span class="cover">' : ''}${x.card ? cardImg(x.card) : safeImg(x.thumb) ? `<img src="${safeImg(x.thumb)}" alt="" loading="lazy">` : `<span class="nopic">${BLOGGED.has(x.type) ? 'ش' : esc(x.title)}</span>`}${BLOGGED.has(x.type) ? `<span class="mast" aria-hidden="true"><span class="nm">شَذرات المِحبرة</span><span class="ln"><span class="tt${(x.title || '').length > 18 ? ' long' : ''}">${esc(x.title || '')}</span><span class="mo">${esc(fullDay(x.date))}</span></span></span></span>` : ''}<span class="tag">${ATYPES[x.type] || ''}، ${esc(nice(x.date))}${x.id.startsWith('issue:') || x.pub || !BLOGGED.has(x.type) ? '' : '، مو منشور'}</span><b>${esc(x.title)}</b>${x.sub ? `<span class="tag two">${esc(x.sub)}</span>` : ''}</button>`).join('')}</div>
+    <details class="margin"><summary>إضافة عدد قديم</summary><form class="newidea" data-form="past"><input id="pTitle" data-loose placeholder="العنوان" aria-label="العنوان"><select id="pType" aria-label="النوع">${Object.entries(ATYPES).filter(([t]) => t !== 'issue' && t !== 'post').map(([t, n]) => `<option value="${t}">${n}</option>`).join('')}</select>${dateBox('pDate', today())}<input id="pUrl" data-loose placeholder="رابط المقال (اختياري)" aria-label="رابط المقال" dir="ltr"><textarea id="pText" data-loose rows="4" placeholder="النص (اختياري)" aria-label="النص"></textarea><label>الصور<input id="pPics" type="file" accept="image/*" multiple></label><button class="main">أضيفيه للأرشيف</button></form></details>
     <details class="margin"><summary>نسخة احتياطية</summary><div class="newidea"><p>ملف واحد فيه نصوصكم وأعدادكم وأفكاركم وصورها، تحفظينه عندك. ما يدخل فيه نص ${pal()} قبل ما تنهيه، ولا إيميلات المشتركين.</p><button data-act="backup">نزّلي النسخة</button>${ls.get('backup') ? `<p class="tag">آخر نسخة من هذا الجهاز: ${esc(nice(ls.get('backup')))}</p>` : ''}</div></details></div>`;
 }
 const shotCache = {};
@@ -1167,7 +1255,7 @@ async function magThumb() {
   fillPhoto(k.getContext('2d'), img, 480, 600, c.pos ?? 50); return k.toDataURL('image/jpeg', .78);
 }
 // خارج البريد ما نعرف القارئ، فالدوال تتبدّل قبل ما ينتشر النص أو ينتسخ
-const wordsOff = (t, s, safe) => fillWords(t, { title: (s?.title || issue()?.topic || '').trim(), pen: penOf(s?.by), date: s?.by === uid ? ownDate() : issue()?.date, html: htmlOf(s) }, noName, safe);
+const wordsOff = (t, s, safe) => fillWords(t, { title: (s?.title || issue()?.topic || '').trim(), pen: penOf(s?.by), date: s?.by ? dateBy(s.by, s.issue || cur) : ownDate(), html: htmlOf(s) }, noName, safe);
 const ownVerse = () => { const i = issue(), o = opener(i); return [o, o && i.poet].filter(Boolean).join('\n'); };
 // العدد المنشور من قبل يبقى بيته مكانه لين تغيّرينه بنفسك
 const ownTop = () => { const t = get('sheets', mine())?.top, a = get('archive', ownId()); return (t ?? (a?.pub ? a.sub : '') ?? '').trim(); };
@@ -1178,6 +1266,7 @@ async function toBlog() {
   if (!ownTitle()) return toast('اكتبي عنوان عددك أول');
   if (!s?.done || !s.text) return toast('أنهي نصّك أول');
   sync('ننشر عددك…');
+  if (arcOn !== 'on') try { const a = await db.get('archive/' + ownId()); if (a) S.archive.set(ownId(), a); } catch { sync(''); return toast('ما قدرنا ننشر عددك. تأكدي من الإنترنت وجرّبي مرة ثانية.'); }
   const id = ownId(), out = ownPage(), raw = out.html, { photo, pos } = dataOf({ kind: 'mag', id: ownMag() }), was = get('archive', id)?.pics?.length;
   out.html = wordsOff(raw, s, esc); if (out.html !== raw) out.mail = raw; // الرسالة تاخذ النص بدواله
   try {
@@ -1204,7 +1293,7 @@ async function backup() {
   const have = new Set(files.map(x => x.name)), img = (a, n) => have.has(shotName(a, n)) ? `<img src="${esc(shotName(a, n))}" alt="">` : '';
   const one = (t, meta, sub, html) => `<article><h2>${esc(t || 'عدد بلا عنوان')}</h2><p class="m">${esc(meta.filter(Boolean).join('، '))}</p>${sub ? `<p class="s">${esc(sub)}</p>` : ''}${html}</article>`;
   const body = `<h1>نصوصنا</h1>${issues().map(i => one(i.topic, [nice(i.date), i.poet], opener(i), data.sheets.filter(s => s.issue === i.id && s.text).map(s => `<h3>${esc([s.title, penOf(s.by) || 'نصّي'].filter(Boolean).join('، '))}</h3>${richClean(htmlOf(s))}`).join('') + data.cards.filter(c => c.issue === i.id && KINDS[c.type] && FOUR.includes(c.type)).map(c => { const t = KINDS[c.type].fields.map(([k]) => c[k]).filter(Boolean).join('\n'); return t ? `<h3>${KINDS[c.type].name}</h3><p class="s">${esc(t)}</p>` : ''; }).join(''))).join('')}
-<h1>الأرشيف والمنشور</h1>${past().filter(a => !a.id.startsWith('issue:')).map(a => one(a.title, [ATYPES[a.type], fullDay(a.date), a.pen], a.sub, richClean(a.html || '').replace(/⟦(\d+)⟧/g, (_, n) => img(a, n)) + (a.pics || []).map(n => img(a, n)).join(''))).join('')}
+<h1>الأرشيف والمنشور</h1>${past().filter(a => !/^(issue|card):/.test(a.id)).map(a => one(a.title, [ATYPES[a.type], fullDay(a.date), a.pen], a.sub, richClean(a.html || '').replace(/⟦(\d+)⟧/g, (_, n) => img(a, n)) + (a.pics || []).map(n => img(a, n)).join(''))).join('')}
 <h1>الأفكار</h1>${data.ideas.map(i => `<p class="s">${esc([i.topic, i.idea, i.sadr, i.ajz, i.poet].filter(Boolean).join('\n'))}</p>`).join('<hr>')}`;
   const page = `<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>شذرات المحبرة، نسخة ${esc(hijri(today()))}</title><style>body{max-width:760px;margin:auto;padding:24px;font:19px/1.9 Amiri,'Geeza Pro','Traditional Arabic',serif;color:#2b0d10;background:#faf7f0}h1,h2,h3{color:#7a1a22}article{border-top:1px solid #ddd0c4;padding:12px 0 24px}.m{color:#7d6a66}.s{white-space:pre-line}img{max-width:100%;border-radius:8px;margin:8px 0}</style>${body}</html>`;
   files.unshift({ name: 'النصوص.html', blob: new Blob([page], { type: 'text/html' }) }, { name: 'البيانات.json', blob: new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }) });
@@ -1243,7 +1332,7 @@ function newIssue(d = {}) {
   open(id); location.hash = 'write'; draw(true);
   main.querySelector('.topic')?.focus();
 }
-function open(id) { cur = id; draft = null; $('#remark').close(); $('#selbar').hidden = true; pick = ''; postPg = 0; side = 'me'; ls.set('issue', id); }
+function open(id) { solo = null; cur = id; draft = null; $('#remark').close(); $('#selbar').hidden = true; pick = ''; postPg = 0; side = 'me'; ls.set('issue', id); }
 const drop = (c, id, msg) => { edit(c, id, { gone: true }); draw(true); toast(msg, () => { edit(c, id, { gone: false }); if (c === 'issues') open(id); draw(true); }); };
 
 let delSure = '';
@@ -1288,7 +1377,8 @@ const ACT = {
   magClear: id => { edit('cards', id, { photo: '' }); draw(true); },
   ideaDel: id => drop('ideas', id, 'انحذفت الفكرة'),
   extra(t) { const id = `${cur}~${t}~${rid()}`; edit('cards', id, {}); pick = id; postPg = 0; },
-  arcOpen(id) { if (id.startsWith('issue:')) { open(id.slice(6)); location.hash = 'write'; } else { reading = id; draw(true); scrollTo(0, 0); } },
+  cardSave, weekGo, arcEdit, arcWrite, arcKeep, arcQuit() { arcEd = null; draw(true); },
+  arcOpen(id) { if (id.startsWith('card:')) return cardOpen(id.slice(5)); if (id.startsWith('issue:')) { open(id.slice(6)); location.hash = 'write'; } else { reading = id; draw(true); scrollTo(0, 0); } },
   arcBack() { reading = ''; draw(true); scrollTo(0, 0); },
   arcType(t) { arcType = t; },
   arcPub: id => setPub(id, !get('archive', id).pub),
@@ -1312,7 +1402,7 @@ const ACT = {
   copyTitle: () => copy(ownTitle()),
   copyCard: () => copy(cardText(picked())),
   async saveOne(k) { const [i, j] = k.split('.').map(Number), s = shots[i], c = s.pages[j]; const it = picked(), post = it.kind === 'post'; await save(shotName(it, s.t, post ? postAt(it) + j : j, post ? 99 : s.pages.length), await blobOf(c), c); },
-  saveAll: () => filled(picked()) ? pack([picked()], `${fname(picked().name)}-${hijriFile(issue()?.date || today())}`) : toast('اكتبي النص أول'),
+  saveAll: () => filled(picked()) ? pack([picked()], `${fname(picked().name)}-${hijriFile(shotDay(picked()))}`) : toast('اكتبي النص أول'),
   packAll() { const l = items().filter(filled); return l.length ? pack(l, stamp()) : toast('ما فيه نصوص جاهزة بعد'); },
 };
 document.addEventListener('click', e => document.querySelectorAll('details.pop[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('button')) d.open = false; }));
@@ -1351,6 +1441,7 @@ document.addEventListener('submit', e => {
   draw(true);
 });
 document.addEventListener('input', e => {
+  if (e.target.closest?.('.editing')) return arcTake();
   if (e.target.dataset?.lk) return lookEdit(e.target);
   if (e.target.id === 'postName') return postName(e.target.value);
   if (e.target.id === 'statFind') { statFind = e.target.value; return draw(); }
@@ -1366,6 +1457,7 @@ document.addEventListener('input', e => {
   edit(c, i, { [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value }, 500);
   draw();
 });
+document.addEventListener('paste', e => { if (!e.target.closest?.('#arcBody')) return; e.preventDefault(); const h = e.clipboardData.getData('text/html'), c = h && richClean(h, { squash: true }); document.execCommand(c ? 'insertHTML' : 'insertText', false, c || e.clipboardData.getData('text/plain')); });
 for (const ev of ['pointerover', 'focusin', 'click']) document.addEventListener(ev, e => { const b = e.target.closest?.('[data-tip]'); if (b) $('#statTip').textContent = b.dataset.tip; });
 document.addEventListener('change', e => {
   if (e.target.id === 'repKey') { repKey = e.target.value; return draw(true); }
